@@ -167,7 +167,7 @@ test("saved geometry is restored and clamped to sane bounds", function()
   local win = A.UI.Window.Get()
   Stub.settle(env)
   H.eq({ win:GetWidth(), win:GetHeight() }, { 1100, 700 })
-  H.eq({ win:GetLeft(), win:GetTop() }, { 50, 60 })
+  H.eq({ win:GetLeft(), win:GetTop() }, { 50, env.UIParent:GetTop() - 60 }, "60 below the top of the screen")
 
   local B, env2 = boot({ w = 100, h = 100 })
   local small = B.UI.Window.Get()

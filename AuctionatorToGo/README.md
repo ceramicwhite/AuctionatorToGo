@@ -12,9 +12,7 @@ it it scans the Auction House itself (see "Scanning without Auctionator"). The e
 `AuctionatorToGo-<version>.zip` from the [latest release](https://github.com/ceramicwhite/AuctionHouseToGo/releases/latest)
 and unzip it into `Interface/AddOns`. (To build the same zip yourself, run `scripts/package.sh`; it lands in `dist/`.)
 
-The zip holds two folders: `AuctionatorToGo`, the addon, and `AuctionHouseToGo`, a small one that holds no code of its own. **Leave both.**
-The second has the addon's old name, and it is what lets the game read the saved data the addon kept when it was called
-Auction House To Go (see "Updating from Auction House To Go" below).
+The zip holds one folder, `AuctionatorToGo`, the addon.
 
 ```sh
 scripts/deploy.sh            # symlink into the Forever beta AddOns folder (edits show after /reload)
@@ -22,32 +20,23 @@ scripts/deploy.sh --copy     # or copy the files instead
 scripts/deploy.sh --help
 ```
 
-Or copy the `AuctionatorToGo` and `AuctionHouseToGo` folders into `.../_classic_beta_/Interface/AddOns/` yourself.
+Or copy the `AuctionatorToGo` folder into `.../_classic_beta_/Interface/AddOns/` yourself.
 
 **Windows:** unzip `AuctionatorToGo-<version>.zip` into the same
 `Interface\AddOns` folder (the one that holds `Auctionator`, if you use it). You should end up with
-`AddOns\AuctionatorToGo\AuctionatorToGo.toc` and `AddOns\AuctionHouseToGo\AuctionHouseToGo.toc`, not a doubled
-`AuctionatorToGo\AuctionatorToGo\` folder.
+`AddOns\AuctionatorToGo\AuctionatorToGo.toc`, not a doubled `AuctionatorToGo\AuctionatorToGo\` folder.
 
 ### Updating from Auction House To Go
 
-Install the new zip as above, over the old folder if you like. The first time you log in, Auctionator To Go takes everything the
-old saved file held (your sales and purchases, what you own, your watch list, price alerts, settings and its own price
-history) and the game saves it under the new name when you log out or `/reload`. The next time it loads, the old copy is let go
-and the old file is saved empty. Your key binding and the old chat commands (`/ahtg`, `/auctionhousetogo`) keep working.
+Version 2.5.0 carried a player's saved data across the rename (from Auction House To Go to Auctionator To Go) with a small
+second folder, `AuctionHouseToGo`, that came in the zip. That folder is no longer part of the download, and this version no longer
+looks in the old saved file. If you are still on a version older than 2.5.0 and want your sales, purchases, watch list, alerts and
+settings with you, install [2.5.0](https://github.com/ceramicwhite/AuctionHouseToGo/releases/tag/v2.5.0) first, log in once on
+each WoW account, then install this version over it. The small `AuctionHouseToGo` folder 2.5.0 left in your AddOns
+folder can be deleted once you have. Your key binding and the old chat commands (`/ahtg`, `/auctionhousetogo`) keep working.
 
-Keep the small `AuctionHouseToGo` addon switched on for every character: the game switches addons on and off per character, and
-your data is carried over by the first character that logs in with it on. If a character that has it off logs in first and
-records sales of its own, nothing is erased: the two sets are kept side by side, whole, and for now the larger one is what you
-see. If you play on more than one WoW account, each one carries its data over the first time you log in on it with the new
-version, so leave the folder in place until you have. A later version of the addon will not need it.
-
-Going back to an older version (before 2.5.0) starts without your data, because that version looks in the old file, and the old
-file is saved empty from the second login on.
-
-If you copy only the `AuctionatorToGo` folder over an old installation, the old Auction House To Go is still there and still
-runs, each addon with its own data. Auctionator To Go says so in chat when you log in, and leaves the old data alone: delete the
-old folder and unzip the whole download.
+If the old Auction House To Go is still in your AddOns folder with its own files, it still runs, beside this addon and with its own
+data. Auctionator To Go says so in chat when you log in: close the game and delete the `AuctionHouseToGo` folder.
 
 ## Using it
 
@@ -236,8 +225,17 @@ there are prices for it.
 - The **x** at its top right closes it. Pick an item and it opens again. Auctionator searching again on its Selling tab (after a
   post, or when it refreshes) is not a pick and does not bring it back.
 - It is on by default. Options > *Show a price history panel beside the Auction House* turns it off.
-- It is attached to the Auction House: it moves with it, goes when it closes, and is not there when you open the Auction House
-  again until an item is picked. If the screen has no room on the Auction House's right it is put on its left.
+- It is attached to the Auction House to start with: it moves with it, goes when it closes, and is not there when you open the
+  Auction House again until an item is picked. If the screen has no room on the Auction House's right it is put on its left.
+- **Not attached.** Other addons hang panels or tabs on the Auction House's edge too, and they can cover this
+  one. Click the **padlock** on the panel's left edge (halfway down) to unlock it, or turn off Options > *Keep it attached to the
+  Auction House*: the panel becomes a window of its own, and the padlock opens. Drag it by its top or any bare part of it, and resize it with the grip at its bottom-right corner (hover the grip for a reminder). It cannot be
+  lost off the screen, and it is no smaller than it can be drawn in or bigger than most of the screen. Click the padlock again to lock it back onto the Auction House. It still pops up when you
+  click an item at the Auction House, still has the **x**, and still goes when the Auction House closes, but it opens where you
+  left it, as big as you left it, for every item and every visit, until you move or resize it again. It starts level with the Auction House's top, beside it. *Reset position* beside
+  the box (or `/atg reset panel`) puts it back beside the Auction House at its usual size. Which way it is placed is saved
+  with your settings; the place and size are saved in `ATG_DB` (`sidePanel`). Switching the box while the panel shows moves it
+  at once.
 - It has its own item. The window's selection is never changed by a click at the Auction House, and the window's never changes it.
 - Battle pets are not shown (Auctionator To Go keeps no prices for them).
 - It only listens: the game's own functions for picking an item are hooked with `hooksecurefunc`, which runs after the game's call
@@ -295,6 +293,7 @@ Auctionator exposed and how much Auctionator To Go has stored. The Forever clien
 /atg debug                feature and data report, in a window you can copy from (Ctrl+C)
 /atg reset <ledger|inventory|history|items|discovery|searches|zygor|scans|sold|alerts> confirm
 /atg reset window         put the window back in the middle
+/atg reset panel          put the Auction House panel back beside the Auction House, at its usual size
 ```
 
 `/auctionatortogo` does the same as `/atg`. The commands from before the addon was renamed, `/ahtg` and `/auctionhousetogo`, still work.
@@ -302,8 +301,8 @@ Auctionator exposed and how much Auctionator To Go has stored. The Forever clien
 The erase buttons in Options each open a confirmation window that says what will be lost.
 
 Saved data lives in `ATG_DB`, in the file `WTF\Account\<your account>\SavedVariables\AuctionatorToGo.lua`. (Before the addon
-was renamed it was `AHTG_DB` in `AuctionHouseToGo.lua`, which is the file the small `AuctionHouseToGo` folder in the zip lets the
-game read once: see "Updating from Auction House To Go".) Auctionator's data is only ever read, never written; the prices of
+was renamed it was `AHTG_DB` in `AuctionHouseToGo.lua`, which this version no longer reads: see "Updating from Auction House To
+Go".) Auctionator's data is only ever read, never written; the prices of
 Auctionator To Go's own scans are kept in `ATG_DB`, not in Auctionator's tables.
 
 ## Development

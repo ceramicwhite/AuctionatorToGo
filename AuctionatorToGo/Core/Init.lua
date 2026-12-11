@@ -53,6 +53,7 @@ function A.NewDB()
       autoScan = true,         -- scan when the Auction House opens (Auctionator's scan, or this addon's own without Auctionator)
       scanTab = true,          -- a tab on the Auction House with the scan button and the scan's details (UI/ScanTab.lua)
       ahPanel = true,          -- a panel beside the Auction House with the price history of the item clicked there (UI/AHPanel.lua)
+      ahPanelAttached = true,  -- ...held on the Auction House's edge; off: a window of its own, moved and resized by the player
       keepBagsClosed = false,  -- close the bags the game's Auction House opens when it opens (Core/AHBags.lua)
       alertChat = true,        -- a price alert that goes off says so in chat (Data/Alerts.lua, UI/AlertToast.lua)...
       alertToast = true,       -- ...in a message on the screen...
@@ -70,6 +71,7 @@ function A.NewDB()
       historyKeepDays = 365,
     },
     window = {},                -- saved geometry
+    sidePanel = {},             -- where the Auction House panel was left when it is not attached, and how big: point, relPoint, x, y, w, h (UI/AHPanel.lua)
     ui = {},                    -- last selection and filters
     minimap = { angle = 215 },
     items = {},                 -- item cache: [itemID] = {name, quality, icon, class, sub, invType, sell, minLevel, ilvl}

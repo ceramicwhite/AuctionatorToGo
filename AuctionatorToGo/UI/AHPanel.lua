@@ -4,6 +4,11 @@ local ADDON, A = ...
 -- and the Price History, My Activity and Where I Own It tabs), attached to the Auction House's right edge while an item is
 -- clicked there. It has an x at its top right, and an option turns it off.
 --
+-- It is held on the Auction House's right edge (on its left when there is no room on the right), or, with the "attached" option
+-- off (ahPanelAttached), it is a window of its own on the screen, for when other addons hang their panels on the Auction House
+-- too: any bare part of it drags it, a grip at its bottom-right corner resizes it, and where it was left and how big it was left
+-- are saved (A.db.sidePanel) and used every time an item is clicked.
+--
 -- Nothing in the game's Auction House is replaced or called: the game's own functions for picking an item are hooked with
 -- hooksecurefunc, which runs after the game's own call and cannot change it (the same way Auctionator's own tabs sit on the
 -- Auction House). Everything a hook does is guarded, so a fault here is never an error in the Auction House.
@@ -12,8 +17,9 @@ local ADDON, A = ...
 --   AuctionHouseFrame.AuctionsFrame:SelectItemKey(key)   an item picked in the Auctions tab's list
 -- and, on Auctionator's event bus, the picks Auctionator makes without the game's functions: a row of its Shopping tab's results
 -- ("buy show item" and "buy show commodity") and an item picked on its Selling tab ("bag_item_clicked").
--- The panel has its own item: it never moves the window's selection, and the window's never moves it. It belongs to the Auction House
--- frame, so it moves with it and goes when it closes; it is put on the Auction House's left instead when there is no room on the right.
+-- The panel has its own item: it never moves the window's selection, and the window's never moves it. Attached, it belongs to the
+-- Auction House frame, so it moves with it and goes when it closes; detached, it belongs to the screen and is hidden when the Auction
+-- House closes (AUCTION_HOUSE_CLOSED) or its frame is hidden by anything (an OnHide hook).
 local Theme = A.UI.Theme
 local C = Theme.color
 local AHPanel = {}
@@ -21,9 +27,14 @@ A.UI.AHPanel = AHPanel
 
 AHPanel.NAME = "AuctionatorToGoSidePanel"
 AHPanel.WIDTH, AHPanel.GAP = 340, 2              -- the panel's width, and the space between it and the Auction House
+AHPanel.MIN_W, AHPanel.MIN_H = 300, 340          -- the least it can be resized to: what its header, stats and graph strip need
+AHPanel.SCREEN_W, AHPanel.SCREEN_H = 0.96, 0.94  -- the most it can be resized to, as a share of the screen (as the window's)
+AHPanel.GRIP = 16                                -- the resize grip's size
+AHPanel.LOCK = 18                                -- the lock's size
+AHPanel.LOCK_IN = 7                              -- how far the lock reaches into the panel from its left edge (the rest hangs out)
 AHPanel.RETRY, AHPanel.ATTEMPTS = 0.5, 10        -- seconds between tries at finding the Auction House's frame; how many tries
 
-AHPanel.frame, AHPanel.view = nil, nil
+AHPanel.frame, AHPanel.view, AHPanel.grip, AHPanel.lock = nil, nil, nil, nil
 AHPanel.itemID = nil          -- the item the panel shows
 AHPanel.hooked = nil          -- once hooked: { browse, post, auctions } (whether each of the game's functions was found)
 AHPanel.listening = false     -- on Auctionator's event bus
@@ -62,12 +73,94 @@ end
 -- ---------------------------------------------------------------------------
 -- The panel
 -- ---------------------------------------------------------------------------
+local function clamp(v, lo, hi) return math.max(lo, math.min(hi, v)) end
+
+local ANCHORS = {}
+for name in ("TOPLEFT TOP TOPRIGHT LEFT CENTER RIGHT BOTTOMLEFT BOTTOM BOTTOMRIGHT"):gmatch("%S+") do ANCHORS[name] = true end
+
+local function attached() return A.Get("ahPanelAttached") ~= false end
+
+-- Where the player left it, in A.db.sidePanel: point, relPoint, x, y (an anchor on the screen) and w, h. Any of it may be missing
+-- or damaged; what is not a usable value is not used.
+local function saved()
+  local g = A.db and A.db.sidePanel
+  return type(g) == "table" and g or {}
+end
+
+-- Called when a drag or a resize ends: what the game made of the frame is what is kept.
+function AHPanel.SaveGeometry()
+  local f = AHPanel.frame
+  if not (f and A.db and not attached()) then return end
+  if type(A.db.sidePanel) ~= "table" then A.db.sidePanel = {} end
+  local g = A.db.sidePanel
+  g.w, g.h = f:GetWidth(), f:GetHeight()
+  local point, _, relPoint, x, y = f:GetPoint(1)
+  if point then g.point, g.relPoint, g.x, g.y = point, relPoint, x, y end
+end
+
+-- The padlock on the panel's left edge, halfway down: closed while the panel is held by the Auction House, open while it is on its
+-- own. A click is the Options box, from the panel itself. It is drawn from colour textures (a body, and a shackle that is open on
+-- its right side when unlocked), so it needs nothing from the game's art; and it hangs over the edge, mostly on the outside, where
+-- the panel's own content never goes.
+local function buildLock(f)
+  local b = A.UI.Widgets.Button(f, "", function(_, button)
+    if button == "LeftButton" then A.Set("ahPanelAttached", not attached()) end      -- (a Button answers the right one too: not this)
+  end, { width = AHPanel.LOCK, height = AHPanel.LOCK })
+  b:SetPoint("RIGHT", f, "LEFT", AHPanel.LOCK_IN, 0)
+  b:SetFrameLevel(f:GetFrameLevel() + 50)           -- above the panel's edge, and above whatever the Auction House has there
+  local function bar(w, h)
+    local t = b:CreateTexture(nil, "OVERLAY")
+    t:SetSize(w, h)
+    return t
+  end
+  b.body = bar(10, 7)
+  b.body:SetPoint("BOTTOM", b, "BOTTOM", 0, 3)
+  b.shackleLeft, b.shackleRight, b.shackleTop = bar(2, 4), bar(2, 4), bar(2, 2)
+  b.shackleLeft:SetPoint("BOTTOMLEFT", b.body, "TOPLEFT", 1, 0)
+  b.shackleRight:SetPoint("BOTTOMRIGHT", b.body, "TOPRIGHT", -1, 0)
+  b.shackleTop:SetPoint("BOTTOMLEFT", b.shackleLeft, "TOPLEFT", 0, 0)
+  b.shackleTop:SetPoint("BOTTOMRIGHT", b.shackleRight, "TOPRIGHT", 0, 0)
+  b:HookScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    if self.locked then
+      GameTooltip:AddLine("Locked to the Auction House", 1, 1, 1)
+      GameTooltip:AddLine("Click to unlock it: then drag it anywhere and resize it from its bottom-right corner.", 0.7, 0.7, 0.7, true)
+    else
+      GameTooltip:AddLine("Not locked to the Auction House", 1, 1, 1)
+      GameTooltip:AddLine("Drag it by any bare part, resize it from its bottom-right corner. Click to lock it to the Auction House again.",
+        0.7, 0.7, 0.7, true)
+    end
+    GameTooltip:Show()
+  end)
+  b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+  return b
+end
+
+local function paintLock(held)
+  local b = AHPanel.lock
+  if not b then return end
+  b.locked = held
+  local c = held and C.gold or C.good
+  for _, t in ipairs({ b.body, b.shackleLeft, b.shackleRight, b.shackleTop }) do Theme.SetColor(t, c) end
+  b.shackleRight:SetShown(held)
+end
+
 local function build(ahf)
   local f = AHPanel.frame
   if not f then
     f = CreateFrame("Frame", AHPanel.NAME, ahf)
     f:SetWidth(AHPanel.WIDTH)
     f:EnableMouse(true)                  -- a click on it is not a click on the world behind
+    f:SetMovable(true)
+    f:SetResizable(true)
+    f:RegisterForDrag("LeftButton")      -- (anything in it that is not a control lets the drag through to the panel itself)
+    f:SetScript("OnDragStart", function(self)
+      if not attached() then self:StartMoving() end
+    end)
+    f:SetScript("OnDragStop", function(self)
+      self:StopMovingOrSizing()
+      AHPanel.SaveGeometry()
+    end)
     Theme.Fill(f, C.window)
     Theme.Border(f, C.border, 1)
     f:Hide()
@@ -81,30 +174,99 @@ local function build(ahf)
   view:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
   view:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
   AHPanel.view = view
+  if not AHPanel.grip then
+    local grip = A.UI.Widgets.ResizeGrip(f, { size = AHPanel.GRIP, inset = 3, onDone = AHPanel.SaveGeometry })
+    grip:SetFrameLevel(f:GetFrameLevel() + 50)       -- above everything the view draws in that corner
+    grip:Hide()                                      -- (Place shows it while the panel is detached)
+    grip:HookScript("OnEnter", function(self)        -- the one place that says how the panel is moved, with it detached
+      GameTooltip:SetOwner(self, "ANCHOR_TOPLEFT")
+      GameTooltip:AddLine("Drag to resize", 1, 1, 1)
+      GameTooltip:AddLine("Drag any bare part of the panel to move it", 0.7, 0.7, 0.7)
+      GameTooltip:Show()
+    end)
+    grip:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    AHPanel.grip = grip
+  end
+  if not AHPanel.lock then AHPanel.lock = buildLock(f) end
 end
 
--- On the Auction House's right edge, as tall as it; on its left when the screen has no room on the right and has on the left.
-function AHPanel.Place()
-  local f, ahf = AHPanel.frame, A.env.AuctionHouseFrame
-  if not (f and type(ahf) == "table") then return end
+-- Whether the screen has no room for the panel on the Auction House's right and has on its left. The room is measured in screen
+-- pixels, whatever the scale of the Auction House or of the screen.
+local function onTheLeft(ahf)
   local scale = tonumber(ahf:GetEffectiveScale()) or 1
   local screen = A.env.UIParent
   local screenScale = tonumber(screen:GetEffectiveScale()) or 1
   local left, right = tonumber(ahf:GetLeft()), tonumber(ahf:GetRight())
   local screenLeft, screenRight = tonumber(screen:GetLeft()), tonumber(screen:GetRight())
-  local onLeft = false
-  if left and right and screenLeft and screenRight then
-    local need = (AHPanel.WIDTH + AHPanel.GAP) * scale
-    onLeft = screenRight * screenScale - right * scale < need and left * scale - screenLeft * screenScale >= need
-  end
+  if not (left and right and screenLeft and screenRight) then return false end
+  local need = (AHPanel.WIDTH + AHPanel.GAP) * scale
+  return screenRight * screenScale - right * scale < need and left * scale - screenLeft * screenScale >= need
+end
+
+-- Held by the Auction House: on its right edge, as tall as it; on its left when the screen has no room on the right and has on the left.
+local function attach(f, ahf)
+  if f:GetParent() ~= ahf then f:SetParent(ahf) end     -- (setting what is already set re-levels everything under it in the game)
+  if ahf.GetFrameStrata and f:GetFrameStrata() ~= ahf:GetFrameStrata() then f:SetFrameStrata(ahf:GetFrameStrata()) end
+  f:SetClampedToScreen(false)
+  f:SetWidth(AHPanel.WIDTH)
   f:ClearAllPoints()
-  if onLeft then
+  if onTheLeft(ahf) then
     f:SetPoint("TOPRIGHT", ahf, "TOPLEFT", -AHPanel.GAP, 0)
     f:SetPoint("BOTTOMRIGHT", ahf, "BOTTOMLEFT", -AHPanel.GAP, 0)
   else
     f:SetPoint("TOPLEFT", ahf, "TOPRIGHT", AHPanel.GAP, 0)
     f:SetPoint("BOTTOMLEFT", ahf, "BOTTOMRIGHT", AHPanel.GAP, 0)
   end
+end
+
+-- A window of its own on the screen, where the player left it and as big as they left it; with nothing saved, beside the Auction
+-- House (the side attach would choose) at the usual width and as tall as it is, level with its top. That is worked out from the
+-- Auction House at every Place until the player moves or resizes the panel, which is when there is something to save.
+local function float(f, ahf)
+  local screen = A.env.UIParent
+  local g = saved()
+  local maxW, maxH = math.floor(screen:GetWidth() * AHPanel.SCREEN_W), math.floor(screen:GetHeight() * AHPanel.SCREEN_H)
+  if f:GetParent() ~= screen then f:SetParent(screen) end
+  if f:GetFrameStrata() ~= "HIGH" then f:SetFrameStrata("HIGH") end
+  f:SetClampedToScreen(true)                       -- it cannot be lost off the screen, nor its lock (which hangs out on the left)
+  f:SetClampRectInsets(-(AHPanel.LOCK - AHPanel.LOCK_IN), 0, 0, 0)     -- (a negative left inset is a minimum distance from the edge)
+  if f.SetResizeBounds then
+    f:SetResizeBounds(AHPanel.MIN_W, AHPanel.MIN_H, maxW, maxH)
+  else
+    f:SetMinResize(AHPanel.MIN_W, AHPanel.MIN_H)
+    f:SetMaxResize(maxW, maxH)
+  end
+
+  local scale = (tonumber(ahf:GetEffectiveScale()) or 1) / (tonumber(screen:GetEffectiveScale()) or 1)   -- Auction House units -> screen's
+  local width = clamp(tonumber(g.w) or AHPanel.WIDTH, AHPanel.MIN_W, maxW)
+  local height = clamp(tonumber(g.h) or (tonumber(ahf:GetHeight()) or AHPanel.MIN_H) * scale, AHPanel.MIN_H, maxH)
+  f:SetSize(width, height)
+  f:ClearAllPoints()
+  local x, y = tonumber(g.x), tonumber(g.y)
+  if ANCHORS[g.point] and x and y then
+    f:SetPoint(g.point, screen, ANCHORS[g.relPoint] and g.relPoint or g.point, x, y)
+    return
+  end
+  -- Level with the Auction House's top, against its right edge (its left when the screen has room only there). One anchor on the
+  -- screen's own corner, in the screen's units, so that a drag leaves the same kind of anchor behind as every later one.
+  local left, right, top = tonumber(ahf:GetLeft()), tonumber(ahf:GetRight()), tonumber(ahf:GetTop())
+  if left and right and top then
+    local edge = onTheLeft(ahf) and (left * scale - AHPanel.GAP - width) or (right * scale + AHPanel.GAP)
+    f:SetPoint("TOPLEFT", screen, "BOTTOMLEFT", edge, top * scale)
+  else
+    f:SetPoint("CENTER", screen, "CENTER", 0, 0)       -- (the Auction House has no place on the screen yet)
+  end
+end
+
+-- Put the panel where it goes now: held by the Auction House, or on the screen where the player left it.
+function AHPanel.Place()
+  local f, ahf = AHPanel.frame, A.env.AuctionHouseFrame
+  if not (f and type(ahf) == "table") then return end
+  local held = attached()
+  if held then attach(f, ahf) else float(f, ahf) end
+  f:SetToplevel(not held)               -- a window of its own comes above the other panels when it is clicked; a neighbour does not jump
+  if AHPanel.grip then AHPanel.grip:SetShown(not held) end
+  paintLock(held)
 end
 
 -- Show an item in the panel (a version of it, for gear, as the version selector would). Nothing when the option is off.
@@ -122,6 +284,12 @@ end
 
 function AHPanel.Hide()
   if AHPanel.frame then AHPanel.frame:Hide() end
+end
+
+-- Forget where it was left and how big: with it detached it is put beside the Auction House at the usual size again.
+function AHPanel.ResetGeometry()
+  if A.db then A.db.sidePanel = {} end
+  AHPanel.Place()
 end
 
 -- An item key of the game's was picked.
@@ -175,6 +343,13 @@ function AHPanel.TryInstall()
   if not (hooked.browse or hooked.post or hooked.auctions) then
     AHPanel.problem = "the Auction House has none of the functions that pick an item"
     return "failed"
+  end
+  -- Detached, the panel is the screen's and not the Auction House's child, so the Auction House hiding does not hide it by itself.
+  done[ahf] = done[ahf] or {}
+  if not done[ahf].OnHide and type(ahf.HookScript) == "function" then
+    done[ahf].OnHide = pcall(ahf.HookScript, ahf, "OnHide", function()
+      if not attached() then guarded(AHPanel.Hide) end
+    end)
   end
   AHPanel.hooked, AHPanel.problem = hooked, nil
   return "done"
@@ -268,7 +443,11 @@ function AHPanel.Start()
   end)
   A.RegisterEvent("AUCTION_HOUSE_CLOSED", function() AHPanel.OnClosed() end)
   A.Bus.On("SETTINGS_CHANGED", function(key, value)
-    if key == "ahPanel" and value == false then AHPanel.Hide() end
+    if key == "ahPanel" and value == false then
+      AHPanel.Hide()
+    elseif key == "ahPanelAttached" then
+      guarded(AHPanel.Place)                   -- (a panel that shows goes to its other home at once; a hidden one when it next opens)
+    end
   end)
 end
 
@@ -283,7 +462,8 @@ function AHPanel.DebugLines()
     if hooked.post then heard[#heard + 1] = "the Sell tab" end
     if hooked.auctions then heard[#heard + 1] = "the Auctions tab" end
     if AHPanel.listening then heard[#heard + 1] = "Auctionator's Shopping and Selling tabs" end
-    line = "Auction House panel: ok (it hears " .. table.concat(heard, ", ") .. ")"
+    line = "Auction House panel: ok (it hears " .. table.concat(heard, ", ") .. "), "
+      .. (attached() and "attached to the Auction House" or "on the screen, where the player put it")
   else
     line = "Auction House panel: not hooked yet" .. (AHPanel.problem and (" (" .. AHPanel.problem .. ")")
       or " (it is when the Auction House opens)")

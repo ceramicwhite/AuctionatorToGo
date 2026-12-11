@@ -17,6 +17,42 @@ function W.Panel(parent, fill, border)
 end
 
 -- ---------------------------------------------------------------------------
+-- Resize grip
+-- ---------------------------------------------------------------------------
+-- The three diagonal lines at a window's bottom-right corner. Holding the left button on it has the game resize the window (within
+-- the limits the window set with SetResizeBounds); onDone runs when the button is let go. opts: size (its width and height), inset
+-- (its distance from the window's corner), onDone.
+function W.ResizeGrip(f, opts)
+  local size, inset = opts.size or 16, opts.inset or 4
+  local grip = CreateFrame("Button", nil, f)
+  grip:SetSize(size, size)
+  grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+  grip:EnableMouse(true)
+  local lines = {}
+  for _, d in ipairs({ 4, 8, 12 }) do
+    local line = grip:CreateLine(nil, "OVERLAY")
+    line:SetThickness(1.5)
+    line:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
+    line:SetStartPoint("BOTTOMRIGHT", grip, -d, 2)
+    line:SetEndPoint("BOTTOMRIGHT", grip, -2, d)
+    lines[#lines + 1] = line
+  end
+  local function tint(c)
+    for _, line in ipairs(lines) do line:SetColorTexture(c[1], c[2], c[3], 1) end
+  end
+  grip:SetScript("OnEnter", function() tint(C.gold) end)
+  grip:SetScript("OnLeave", function() tint(C.border) end)
+  grip:SetScript("OnMouseDown", function(_, button)
+    if button == "LeftButton" then f:StartSizing("BOTTOMRIGHT") end
+  end)
+  grip:SetScript("OnMouseUp", function()
+    f:StopMovingOrSizing()
+    if opts.onDone then opts.onDone() end
+  end)
+  return grip
+end
+
+-- ---------------------------------------------------------------------------
 -- Button
 -- ---------------------------------------------------------------------------
 local function paintButton(b)

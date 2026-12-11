@@ -290,32 +290,7 @@ local function buildTitleBar(f)
 end
 
 local function buildGrip(f)
-  local grip = CreateFrame("Button", nil, f)
-  grip:SetSize(GRIP, GRIP)
-  grip:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -4, 4)
-  grip:EnableMouse(true)
-  local lines = {}
-  for _, d in ipairs({ 4, 8, 12 }) do
-    local line = grip:CreateLine(nil, "OVERLAY")
-    line:SetThickness(1.5)
-    line:SetColorTexture(C.border[1], C.border[2], C.border[3], 1)
-    line:SetStartPoint("BOTTOMRIGHT", grip, -d, 2)
-    line:SetEndPoint("BOTTOMRIGHT", grip, -2, d)
-    lines[#lines + 1] = line
-  end
-  local function tint(c)
-    for _, line in ipairs(lines) do line:SetColorTexture(c[1], c[2], c[3], 1) end
-  end
-  grip:SetScript("OnEnter", function() tint(C.gold) end)
-  grip:SetScript("OnLeave", function() tint(C.border) end)
-  grip:SetScript("OnMouseDown", function(_, button)
-    if button == "LeftButton" then f:StartSizing("BOTTOMRIGHT") end
-  end)
-  grip:SetScript("OnMouseUp", function()
-    f:StopMovingOrSizing()
-    Window.SaveGeometry()
-  end)
-  return grip
+  return W.ResizeGrip(f, { size = GRIP, inset = 4, onDone = Window.SaveGeometry })
 end
 
 -- The strip on the detail panel's left edge, there while the panel is open. Drag it to move the

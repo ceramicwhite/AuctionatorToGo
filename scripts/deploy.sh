@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install Auctionator To Go (and the small stub folder that carries saved data across the rename) into a WoW AddOns folder.
+# Install Auctionator To Go into a WoW AddOns folder.
 #
 #   scripts/deploy.sh [--copy] [--force] [ADDONS_DIR]
 #
@@ -28,10 +28,8 @@ root="$(cd "$(dirname "$0")/.." && pwd)"
 [ -d "$target" ] || { echo "AddOns folder not found: $target" >&2; exit 1; }
 [ -d "$target/Auctionator" ] || echo "note: $target/Auctionator is missing; Auctionator To Go will use the prices of its own scans" >&2
 
-# The addon, and the stub with the addon's old name that lets the game read the old saved file once (see CLAUDE.md, "Names").
-names="AuctionatorToGo AuctionHouseToGo"
+names="AuctionatorToGo"
 
-# Look at both before touching either: one installed and the other not would leave the old addon and the new one both running.
 if [ "$force" -ne 1 ]; then
   refused=0
   for name in $names; do

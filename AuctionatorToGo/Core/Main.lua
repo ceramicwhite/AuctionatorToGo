@@ -83,10 +83,12 @@ function Main.SyncZygor()
 end
 
 function Main.OnLogin()
+  -- Asked here and not at ADDON_LOADED: the game loads addons in an order this one does not control (the old folder's name may sort
+  -- after this one's), but every addon has loaded by PLAYER_LOGIN.
+  Main.oldAddonRuns = type(AuctionHouseToGo_Toggle) == "function"    -- only the old addon's own code defines it
   if Main.oldAddonRuns then
     A.Print("The old Auction House To Go is still installed beside this addon (the AuctionHouseToGo folder still has its old files), "
-      .. "so both are running, each with its own data, and your data from before the rename has not been carried over. "
-      .. "Close the game, delete the AuctionHouseToGo folder, unzip the new download into the AddOns folder again, and log in.")
+      .. "so both are running, each with its own data. Close the game and delete the AuctionHouseToGo folder from the AddOns folder.")
   end
   local attempts = 0
   local function wait()
@@ -148,56 +150,16 @@ function Main.Reset(what)
 end
 
 -- ---------------------------------------------------------------------------
--- Which saved table the addon works in
+-- The saved table
 -- ---------------------------------------------------------------------------
--- The game fills ATG_DB from AuctionatorToGo.lua just before ADDON_LOADED. Before the addon was renamed the saved variable was
--- AHTG_DB in AuctionHouseToGo.lua, a file the game reads now only because a stub folder of that name ships beside this addon
--- (its TOC declares AHTG_DB and loads nothing, and ours lists it in OptionalDeps, so the game loads it first). Whether the
--- stub is on is the game's per-character choice, so on a given login AHTG_DB can be missing although the old file is full,
--- and a new ATG_DB can have been made by a character that never saw the old data. The old copy is therefore only let go when
--- the new table is known to come from it: that is the marker `carriedOver`, saved with the data when it is taken over.
-
-local function ledgerCount(db)
-  local ledger = type(db) == "table" and db.ledger
-  return type(ledger) == "table" and type(ledger.entries) == "table" and #ledger.entries or 0
-end
-
--- Does a table hold anything the player made that cannot be made again: sales and purchases, a watch list, an alert?
-local function hasPlayersData(db)
-  if ledgerCount(db) > 0 then return true end
-  local history, alerts = db.history, db.alerts
-  if type(history) == "table" and type(history.watched) == "table" and next(history.watched) ~= nil then return true end
-  if type(alerts) == "table" and type(alerts.realms) == "table" and next(alerts.realms) ~= nil then return true end
-  return false
-end
-
--- own: what the game read for ATG_DB. old: what it read for AHTG_DB. oldRuns: the old addon itself is loaded.
--- Returns { base = the table to work in (nil: start a new one), adopted = it came from the old table (or took its place),
--- setAside = a table that held data of its own and is kept whole inside base, release = let AHTG_DB go }.
-function Main.ChooseSaved(own, old, oldRuns)
-  own = type(own) == "table" and own or nil
-  old = type(old) == "table" and old or nil
-  if oldRuns then old = nil end                      -- two addons must not work in one table
-  if not old then return { base = own } end
-  if own and own.carriedOver then return { base = own, release = true } end
-  if not own or not hasPlayersData(own) then return { base = old, adopted = true } end
-  -- both hold data the player made: work in the bigger, and keep the other, whole, inside it
-  if ledgerCount(old) > ledgerCount(own) then return { base = old, adopted = true, setAside = own } end
-  return { base = own, adopted = true, setAside = old }
-end
-
--- Set before AHTG_DB is let go and after the table is built, so a start that fails half way leaves the old data where it was.
+-- The game fills ATG_DB from AuctionatorToGo.lua just before ADDON_LOADED. (Before the rename the saved variable was AHTG_DB, in
+-- AuctionHouseToGo.lua. A small folder of that name used to ship beside this addon so the game read it and the addon could carry
+-- the data over; that is gone, and AHTG_DB is not read or written here.) The old addon's own code, left installed, is told about
+-- at login (Main.OnLogin).
 A.RegisterEvent("ADDON_LOADED", function(_, name)
   if name ~= ADDON then return end
-  Main.oldAddonRuns = type(AuctionHouseToGo_Toggle) == "function"    -- only the old addon's own code defines it; the stub never does
-  local pick = Main.ChooseSaved(ATG_DB, AHTG_DB, Main.oldAddonRuns)
-  Main.InitModules(pick.base)
-  if pick.adopted then
-    A.db.carriedOver = "AHTG_DB"
-    A.db.setAside = pick.setAside
-  end
+  Main.InitModules(ATG_DB)
   ATG_DB = A.db
-  if pick.release then AHTG_DB = nil end
   Main.Setup()
 end)
 

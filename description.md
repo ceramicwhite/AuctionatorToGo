@@ -4,7 +4,7 @@
 
 Works with the **Auctionator** addon, or on its own: without Auctionator, Auctionator To Go scans the Auction House itself. Made for **WoW Forever**.
 
-*Formerly Auction House To Go. Your data comes with you when you update: see "Updating from Auction House To Go" at the end of this page.*
+*Formerly Auction House To Go. If you are on a version older than 2.5.0, see "Updating from Auction House To Go" at the end of this page.*
 
 ![The Overview page: your Watchlist, price alerts, the biggest movers and the items priced below their average on the left, and the open item's price history on the right.](https://raw.githubusercontent.com/ceramicwhite/AuctionHouseToGo/master/docs/screenshots/overview.png)
 
@@ -77,7 +77,7 @@ The switch in the middle of the title bar flips between them. **Overview** is th
 
 ### A price history panel beside the Auction House
 
-Click an item at the real Auction House (the Buy tab's list, an item you pick to sell, or one in your Auctions) and a panel opens on the right of its window with that item's price history, lowest price, average, 7-day change, how many are listed, how many sell a day, your sales and purchases of it, and where you own it. The **x** at its top right closes it. Turn it off in Options.
+Click an item at the real Auction House (the Buy tab's list, an item you pick to sell, or one in your Auctions) and a panel opens on the right of its window with that item's price history, lowest price, average, 7-day change, how many are listed, how many sell a day, your sales and purchases of it, and where you own it. The **x** at its top right closes it. If other addons hang panels on the Auction House too and cover it, click the padlock on its left edge (or turn off *Keep it attached to the Auction House* in Options): the panel becomes a window of its own that you drag anywhere and resize from its bottom-right corner, and it opens where you left it, as big as you left it, every time you click an item. Turn the panel off in Options.
 
 The game's own Auction House opens all your bags when it opens. If you would rather it did not, Options has **Keep my bags closed when the Auction House opens**.
 
@@ -137,9 +137,7 @@ If you also run Zygor Guides (Forever), Auctionator To Go reads the Auction Hous
 
 ## Updating from Auction House To Go
 
-Auctionator To Go is the new name of Auction House To Go. Update it the way you installed it, and you keep everything: the first time you log in, your sales, purchases, what you own, watch list, alerts, settings and price history are carried over, and the game saves them under the new name when you log out or `/reload`.
-
-The download holds two folders, `AuctionatorToGo` and a small `AuctionHouseToGo` that carries your old saved data over. **Leave both in place**, and keep the small one switched on for every character until each has logged in once with the new version (the game switches addons on and off per character). If you copy only the `AuctionatorToGo` folder over an old installation, the old Auction House To Go keeps running beside it; Auctionator To Go says so in chat. Delete the old folder and unzip the whole download.
+Auctionator To Go is the new name of Auction House To Go. Version 2.5.0 carried your saved data across the rename with a small second folder, `AuctionHouseToGo`; that folder is no longer in the download and this version does not look in the old saved file. If you are on a version older than 2.5.0 and want your sales, purchases, watch list, alerts, settings and price history with you, install 2.5.0 first (it is on the Files tab), log in once on each WoW account, then update to this version; the small `AuctionHouseToGo` folder 2.5.0 left can be deleted afterwards. If the old Auction House To Go is still in your AddOns folder with its own files, it keeps running beside this addon; Auctionator To Go says so in chat. Delete the old folder.
 
 ## Credits
 

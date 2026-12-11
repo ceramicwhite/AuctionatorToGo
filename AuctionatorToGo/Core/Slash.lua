@@ -29,6 +29,7 @@ local HELP = {
   "/atg debug - show which game features were found, in a window you can copy from",
   "/atg reset <ledger|inventory|history|items|discovery|searches|zygor|scans|sold|alerts> confirm - erase stored data",
   "/atg reset window - put the window back in the middle",
+  "/atg reset panel - put the Auction House panel back beside the Auction House, at its usual size",
 }
 
 local RESET_TEXT = {
@@ -96,6 +97,9 @@ function Slash.Handle(msg)
     if what == "window" then
       A.UI.Window.ResetGeometry()
       A.Print("Window position and size reset.")
+    elseif what == "panel" then
+      A.UI.AHPanel.ResetGeometry()
+      A.Print("Panel position and size reset.")
     elseif what and RESET_TEXT[what] then
       if confirm:lower() == "confirm" then
         A.Main.Reset(what)
@@ -104,7 +108,7 @@ function Slash.Handle(msg)
         A.Print("This erases " .. RESET_TEXT[what] .. ". Type /atg reset " .. what .. " confirm to go ahead.")
       end
     else
-      A.Print("Usage: /atg reset <ledger|inventory|history|items|discovery|searches|zygor|scans|sold|alerts|window>")
+      A.Print("Usage: /atg reset <ledger|inventory|history|items|discovery|searches|zygor|scans|sold|alerts|window|panel>")
     end
   else
     for _, line in ipairs(HELP) do A.Print(line) end
