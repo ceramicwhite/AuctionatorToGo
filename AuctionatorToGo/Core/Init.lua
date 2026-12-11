@@ -19,6 +19,25 @@ function A.Bus.On(name, fn)
   list[#list + 1] = fn
 end
 
+-- Errors the addon caught itself (a listener, a hook, a part of a window), kept in memory for /atg debug: where, what it said, how many
+-- times and when last. The same error again is counted; only the latest few distinct ones are kept, and none is kept whole.
+A.errorLog = {}
+local ERROR_LOG_MAX, ERROR_TEXT_MAX = 10, 300
+function A.LogError(where, err)
+  local text = tostring(err)
+  if #text > ERROR_TEXT_MAX then text = text:sub(1, ERROR_TEXT_MAX) .. "..." end
+  where = tostring(where)
+  local now = A.env.time and A.env.time() or nil
+  for _, e in ipairs(A.errorLog) do
+    if e.where == where and e.text == text then
+      e.count, e.time = e.count + 1, now
+      return
+    end
+  end
+  if #A.errorLog >= ERROR_LOG_MAX then table.remove(A.errorLog, 1) end
+  A.errorLog[#A.errorLog + 1] = { where = where, text = text, count = 1, time = now }
+end
+
 function A.Bus.Fire(name, ...)
   local list = A.Bus.listeners[name]
   if not list then return end
@@ -28,6 +47,7 @@ function A.Bus.Fire(name, ...)
     local ok, err = pcall(copy[i], ...)
     if not ok then
       A.Bus.lastError = err
+      A.LogError("event bus: " .. tostring(name), err)
       local getHandler = A.env.geterrorhandler
       local handler = getHandler and getHandler()
       if handler then handler(err) end
@@ -195,6 +215,7 @@ function A.FireEvent(event, ...)
   for i = 1, #list do
     local ok, err = pcall(list[i], event, ...)
     if not ok then
+      A.LogError("game event " .. tostring(event), err)
       local getHandler = A.env.geterrorhandler
       local handler = getHandler and getHandler()
       if handler then handler(err) end

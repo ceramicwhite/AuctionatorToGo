@@ -1046,7 +1046,9 @@ test("the panel has a lock on its left edge, halfway down, closed while the pane
   local p, lock = s.panel(), s.A.UI.AHPanel.lock
   H.truthy(lock and lock:IsShown(), "there is a lock")
   H.eq(lock:GetParent(), p)
-  H.truthy(lock:GetLeft() < p:GetLeft() and lock:GetRight() > p:GetLeft(), "it straddles the left edge")
+  -- (not across the edge: the Auction House's own border is drawn over whatever hangs across it, and a panel on its own draws over it)
+  H.truthy(lock:GetLeft() >= p:GetLeft() and lock:GetLeft() - p:GetLeft() <= 3, "it is on the panel's left edge, inside it")
+  H.truthy(lock:GetRight() <= p:GetRight() and lock:GetTop() <= p:GetTop() and lock:GetBottom() >= p:GetBottom(), "and entirely inside the panel")
   local lockMiddle, panelMiddle = (lock:GetTop() + lock:GetBottom()) / 2, (p:GetTop() + p:GetBottom()) / 2
   H.near(lockMiddle, panelMiddle, 1, "halfway down")
   H.eq(lock.locked, true)
@@ -1195,20 +1197,6 @@ test("a client with only SetMinResize and SetMaxResize gets the same bounds", fu
   H.truthy(got.max[1] <= s.env.UIParent:GetWidth() and got.max[2] <= s.env.UIParent:GetHeight(), "within the screen")
 end)
 
--- The lock hangs LOCK - 7 pixels outside the panel's left edge, and the game clamps the panel's own rectangle, so a panel dragged flush
--- to the left of the screen would leave most of its lock off it. A negative left inset keeps that much of the screen's edge clear.
-test("detached, the panel stops short of the screen's left edge by as much as its lock hangs out", function()
-  local s = setup()
-  detach(s)
-  s.open()
-  s.click(12359)
-  local p, ahp = s.panel(), s.A.UI.AHPanel
-  H.truthy(p:IsClampedToScreen())
-  local left, right, top, bottom = p:GetClampRectInsets()
-  H.eq(left, -(ahp.LOCK - 7), "the lock's overhang, kept on the screen (a negative left inset is a minimum distance)")
-  H.eq({ right, top, bottom }, { 0, 0, 0 }, "the other edges are as they were")
-end)
-
 -- A button of the addon's also answers a right click, which the padlock must not: a right click at the Auction House's edge is not it.
 test("only a left click on the lock flips it", function()
   local s = setup()
@@ -1223,4 +1211,106 @@ test("only a left click on the lock flips it", function()
   H.eq(s.A.Get("ahPanelAttached"), false, "and unlocked")
   lock:Click("MiddleButton")
   H.eq(s.A.Get("ahPanelAttached"), false)
+end)
+
+-- At the least size the history tab's own rows have to be in the panel too, not only the chart: the range buttons and the day table
+-- under it, and, for gear with several versions, the version selector that shares the range buttons' row.
+local function historyFits(s, label)
+  local p, h = s.panel(), s.view().history
+  H.truthy(Stub.within(h.rangeRow, p), label .. ": the range row is inside the panel")
+  for range, b in pairs(h.rangeButtons) do H.truthy(Stub.within(b, p), label .. ": the " .. range .. " button is inside the panel") end
+  H.truthy(h.table.frame:GetHeight() >= 22 + 3 * 20, label .. ": the day table has room for its header and three days, it is " .. h.table.frame:GetHeight() .. " tall")
+  H.truthy(Stub.within(h.table.frame, p), label .. ": the day table is inside the panel")
+  local cycle = h.variantCycle
+  if cycle and cycle:IsShown() then
+    H.truthy(Stub.within(cycle, p), label .. ": the version selector is inside the panel")
+    for range, b in pairs(h.rangeButtons) do
+      H.falsy(Stub.overlaps(cycle, b), label .. ": the version selector is clear of the " .. range .. " button")
+    end
+  end
+end
+
+test("at its smallest the history tab's range buttons, day table and version selector are inside the panel and clear of each other", function()
+  local s = setup()
+  detach(s)
+  s.open()
+  s.click(12359)
+  resizeTo(s, 10, 10)
+  s.click(12359)
+  H.eq({ s.panel():GetWidth(), s.panel():GetHeight() }, { s.A.UI.AHPanel.MIN_W, s.A.UI.AHPanel.MIN_H })
+  historyFits(s, "one version")
+  s.click(19019, 60)
+  H.truthy(s.view().history.variantCycle:IsShown(), "(an item with several versions has the selector)")
+  historyFits(s, "several versions")
+end)
+
+-- The range buttons give way to the version selector only when the row is too narrow for both: at the usual width they are as big as ever.
+test("the range buttons keep their full width when there is room for them and the version selector, and shrink only when there is not", function()
+  local s = setup()
+  s.open()
+  s.click(19019, 60)
+  local h = s.view().history
+  H.truthy(h.variantCycle:IsShown())
+  for range, b in pairs(h.rangeButtons) do H.eq(b:GetWidth(), 44, "attached at the usual width: the " .. range .. " button") end
+  detach(s)
+  resizeTo(s, 10, 10)
+  s.click(19019, 60)
+  for range, b in pairs(h.rangeButtons) do
+    H.truthy(b:GetWidth() < 44 and b:GetWidth() >= 30, "at the least width the " .. range .. " button is smaller, but still wide enough to read: " .. b:GetWidth())
+  end
+  s.click(12359)
+  for range, b in pairs(h.rangeButtons) do H.eq(b:GetWidth(), 44, "with no selector they are full size again (" .. range .. ")") end
+end)
+
+-- A frame is drawn over every frame in a lower strata whatever the frame levels, so a lock left in a lower strata than its panel is
+-- under the panel's own fill (seen in the game: a detached panel in HIGH over a lock stuck in MEDIUM). The lock is in the panel's strata
+-- whatever it is: the Auction House's while attached, the screen's own while detached, and whenever it changes.
+test("the lock is always in its panel's strata", function()
+  for _, strata in ipairs({ "MEDIUM", "HIGH", "DIALOG" }) do
+    local s = setup()
+    s.ahf:SetFrameStrata(strata)
+    s.open()
+    s.click(12359)
+    local p, lock = s.panel(), s.A.UI.AHPanel.lock
+    H.eq(lock:GetFrameStrata(), p:GetFrameStrata(), "attached to a " .. strata .. " Auction House")
+    detach(s)
+    H.eq(p:GetFrameStrata(), "HIGH")
+    H.eq(lock:GetFrameStrata(), "HIGH", "detached")
+    dragTo(s, "TOPLEFT", 40, -60)
+    s.click(10620)
+    H.eq(lock:GetFrameStrata(), "HIGH", "and after another click")
+    s.A.Set("ahPanelAttached", true)
+    H.eq(lock:GetFrameStrata(), p:GetFrameStrata(), "locked again")
+  end
+end)
+
+-- A game that does not honour a strata set on the lock (it never follows a change of the panel's) is what the diagnostics are for.
+test("the diagnostics give the lock's strata beside the panel's, so one left behind shows", function()
+  local s = setup()
+  detach(s)
+  s.open()
+  s.click(12359)
+  local text = table.concat(s.A.UI.AHPanel.DebugLines(), "\n")
+  H.truthy(text:find("strata HIGH", 1, true) and text:find("lock strata HIGH", 1, true), text)
+end)
+
+-- What a bug report about where the panel is drawn needs: both frames' parent, strata, level, size and place, the lock's strata and, once
+-- the panel is on its own, where it was left.
+test("the diagnostics describe the panel's frame, the lock, the Auction House's frame and the saved place", function()
+  local s = setup()
+  s.ahf:SetFrameStrata("HIGH")
+  s.open()
+  H.truthy(table.concat(s.A.UI.AHPanel.DebugLines(), "\n"):find("not hooked", 1, true) == nil, "(hooked at the opening)")
+  s.click(12359)
+  local text = table.concat(s.A.UI.AHPanel.DebugLines(), "\n")
+  H.truthy(text:find("Auction House panel frame: parent ", 1, true), text)
+  H.truthy(text:find("strata HIGH, level ", 1, true), text)
+  H.truthy(text:find("lock strata " .. s.A.UI.AHPanel.lock:GetFrameStrata(), 1, true), text)
+  H.truthy(text:find("Auction House frame: strata HIGH, level ", 1, true), text)
+  H.truthy(text:find("Auction House panel saved place: none", 1, true), "nothing saved yet: " .. text)
+  detach(s)
+  dragTo(s, "TOPLEFT", 40, -60)
+  text = table.concat(s.A.UI.AHPanel.DebugLines(), "\n")
+  H.truthy(text:find("parent UIParent", 1, true), text)
+  H.truthy(text:find("saved place: TOPLEFT/TOPLEFT 40,-60", 1, true), text)
 end)

@@ -235,7 +235,10 @@ function listener:ReceiveEvent(event, data)
         or role == "failed" and sold.FullScanFailed or nil
       if call then
         local ok, err = pcall(call, now())
-        if not ok then sold.lastError = tostring(err) end
+        if not ok then
+          sold.lastError = tostring(err)
+          A.LogError("sold per day: a scan's start or end", err)
+        end
       end
     end
     if role == "start" then
