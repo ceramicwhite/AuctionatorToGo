@@ -1,14 +1,9 @@
 # How CurseForge's packager builds the zip from a tagged commit (tests/test_packaging.lua keeps this honest).
-# The addon lives in the AuctionatorToGo/ folder of this repository, and a stub that carries players' saved data across the
-# rename (before the rename the addon was called AuctionHouseToGo) lives in AuctionHouseToGo/. So: name the zip's folder, move
-# both nested folders up out of it, and leave out everything else at the root. Dotfiles (.github, .gitignore, ...) the
-# packager skips itself. The stub is listed first as a precaution: the addon's entry moves a folder onto the zip's own folder,
-# and the stub sits inside that folder until it has been moved out. (As far as the packager's source shows, the order should
-# not matter; listing it first costs nothing.)
+# The addon lives in the AuctionatorToGo/ folder of this repository. So: name the zip's folder, move the nested folder up out of
+# it, and leave out everything else at the root. Dotfiles (.github, .gitignore, ...) the packager skips itself.
 package-as: AuctionatorToGo
 
 move-folders:
-  AuctionatorToGo/AuctionHouseToGo: AuctionHouseToGo
   AuctionatorToGo/AuctionatorToGo: AuctionatorToGo
 
 # The changelog on the CurseForge file page is written by hand, not built from commit messages.

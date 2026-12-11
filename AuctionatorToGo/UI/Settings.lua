@@ -160,6 +160,17 @@ local function create()
     function() return A.Get("ahPanel") ~= false end, function(v) A.Set("ahPanel", v) end, { width = inner })
   Settings_.ahPanelCheck:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
   y = y - 24
+  -- (the panel's own choice, indented under the box it belongs to, with the button that puts it back beside the box)
+  Settings_.ahPanelAttachedCheck = W.Checkbox(f, "Keep it attached to the Auction House",
+    function() return A.Get("ahPanelAttached") ~= false end, function(v) A.Set("ahPanelAttached", v) end,
+    { width = inner - 20 - 128 })
+  Settings_.ahPanelAttachedCheck:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 20, y)
+  Settings_.panelResetButton = W.Button(f, "Reset position", function()
+    A.UI.AHPanel.ResetGeometry()
+    A.Print("Panel position and size reset.")
+  end, { width = 120, height = 20 })
+  Settings_.panelResetButton:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y - 2)
+  y = y - 24
   Settings_.keepBagsCheck = W.Checkbox(f, "Keep my bags closed when the Auction House opens",
     function() return A.Get("keepBagsClosed") == true end, function(v) A.Set("keepBagsClosed", v) end, { width = inner })
   Settings_.keepBagsCheck:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
@@ -312,6 +323,11 @@ local function fitToScreen(f)
   f:SetScale(scale)
 end
 
+-- The panel's lock changes ahPanelAttached from outside this dialog: the box follows it while the dialog is open.
+A.Bus.On("SETTINGS_CHANGED", function(key)
+  if key == "ahPanelAttached" and Settings_.ahPanelAttachedCheck then Settings_.ahPanelAttachedCheck:Refresh() end
+end)
+
 function Settings_.Toggle()
   local f = Settings_.frame or create()
   if f:IsShown() then
@@ -323,6 +339,7 @@ function Settings_.Toggle()
     Settings_.scanReminderCheck:Refresh()
     Settings_.scanTabCheck:Refresh()
     Settings_.ahPanelCheck:Refresh()
+    Settings_.ahPanelAttachedCheck:Refresh()
     Settings_.keepBagsCheck:Refresh()
     Settings_.zygorCheck:Refresh()
     Settings_.siteExportCheck:Refresh()

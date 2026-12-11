@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.6.0
+
+- **Move and resize the panel beside the Auction House.** Other addons hang panels on the Auction House's edge too, and they could cover this one. Click the **padlock** on the panel's left edge (or turn off Options > *Keep it attached to the Auction House*) and the panel becomes a window of its own, with the padlock open: drag it anywhere by its top or any bare part of it, and resize it with the grip at its bottom-right corner (it is kept between the smallest size it can be drawn in and most of the screen, and cannot be lost off the screen). It still opens when you click an item at the Auction House, but where you left it and as big as you left it, for every item and every visit, and it goes when the Auction House closes. **Reset position** beside the box, or `/atg reset panel`, puts it back beside the Auction House at its usual size. Click the padlock again to lock it back onto the Auction House. It is attached to the Auction House to start with, as before.
+- **The small `AuctionHouseToGo` folder is gone from the download.** It only carried your saved data over the rename in 2.5.0, and this version no longer looks in the old saved file. On a version older than 2.5.0 and want your data? Install 2.5.0 first, log in once on each WoW account, then update; the small folder 2.5.0 left in your AddOns folder can be deleted afterwards. If the old Auction House To Go itself is still in your AddOns folder, Auctionator To Go says so in chat and asks you to delete it.
+- `/atg debug` says whether the panel is attached or on its own.
+
 ## 2.5.0
 
 - **The addon is now called Auctionator To Go.** The name shows in the AddOns list, the window, the options, the messages in chat and the diagnostics. Its tab on the Auction House now reads **ATG**. Its folder is now `AuctionatorToGo`.

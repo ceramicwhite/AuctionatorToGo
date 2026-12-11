@@ -16,9 +16,9 @@ local ANCHOR = {
 local M = {}                                  -- implemented methods
 local NOOP = {}                               -- real methods that do nothing observable here
 for name in ([[
-  SetFrameLevel SetToplevel EnableMouseWheel SetMovable SetResizable
-  SetMinResize SetMaxResize SetUserPlaced StartSizing
-  RegisterForDrag SetScale SetClipsChildren SetID SetHitRectInsets EnableKeyboard
+  SetFrameLevel EnableMouseWheel
+  SetMinResize SetMaxResize SetUserPlaced
+  SetScale SetClipsChildren SetID SetHitRectInsets EnableKeyboard
   SetAlpha  SetVertexColor SetBlendMode
   SetDrawLayer SetRotation SetDesaturated SetAtlas SetTextColor SetFontObject SetFont SetJustifyH
   SetJustifyV SetWordWrap SetNonSpaceWrap SetMaxLines SetShadowColor SetShadowOffset SetSpacing
@@ -115,8 +115,23 @@ function M.CreateFontString(self, name) local o = newObject("FontString", name, 
 function M.CreateLine(self, name) local o = newObject("Line", name, self, self.__env); addChild(self, o, "__regions"); self.__env.__all[#self.__env.__all + 1] = o; return o end
 
 function M.SetResizeBounds(self, minW, minH, maxW, maxH) self.__bounds = { minW, minH, maxW, maxH } end
-function M.StartSizing(self, point) self.__sizing = point end
-function M.StartMoving(self) self.__moving = true end
+-- Moving and sizing are as strict as the game's: the game raises an error for StartMoving on a frame that was not made movable (and for
+-- StartSizing on one that was not made resizable), and sends OnDragStart only for the buttons RegisterForDrag was given.
+function M.SetMovable(self, on) self.__movable = on and true or false end
+function M.IsMovable(self) return self.__movable == true end
+function M.SetResizable(self, on) self.__resizable = on and true or false end
+function M.IsResizable(self) return self.__resizable == true end
+function M.RegisterForDrag(self, ...) self.__dragButtons = { ... } end
+function M.SetToplevel(self, on) self.__toplevel = on and true or false end
+function M.IsToplevel(self) return self.__toplevel == true end
+function M.StartSizing(self, point)
+  if not self.__resizable then error("Frame:StartSizing(): frame is not resizable", 2) end
+  self.__sizing = point
+end
+function M.StartMoving(self)
+  if not self.__movable then error("Frame:StartMoving(): frame is not movable", 2) end
+  self.__moving = true
+end
 function M.StopMovingOrSizing(self) self.__sizing, self.__moving = nil, nil end
 
 function M.SetPoint(self, point, a, b, c, d)
@@ -157,11 +172,14 @@ function M.GetWidth(self) local _, _, w = rect(self); return w end
 function M.GetHeight(self) local _, _, _, h = rect(self); return h end
 function M.GetSize(self) local _, _, w, h = rect(self); return w, h end
 function M.GetLeft(self) local l = rect(self); return l end
-function M.GetTop(self) local _, t = rect(self); return t end
 function M.GetRight(self) local l, _, w = rect(self); return l + w end
-function M.GetBottom(self) local _, t, _, h = rect(self); return t + h end
-function M.GetCenter(self) local l, t, w, h = rect(self); return l + w / 2, t + h / 2 end
-function M.GetRect(self) return rect(self) end
+-- The rectangles above are worked out counting down from the screen's top; the game's getters count up from its bottom, so these turn
+-- them round (a test that says "the panel's top is the Auction House's top" means the same thing in both).
+local function up(self, t) return self.__env.UIParent.__h - t end
+function M.GetTop(self) local _, t = rect(self); return up(self, t) end
+function M.GetBottom(self) local _, t, _, h = rect(self); return up(self, t + h) end
+function M.GetCenter(self) local l, t, w, h = rect(self); return l + w / 2, up(self, t + h / 2) end
+function M.GetRect(self) local l, t, w, h = rect(self); return l, up(self, t + h), w, h end
 
 function M.GetParent(self) return self.__parent end
 function M.GetName(self) return self.__name end
@@ -177,6 +195,11 @@ function M.SetFrameStrata(self, strata) self.__strata = strata end
 function M.GetFrameStrata(self) return self.__strata or (self.__parent and self.__parent.__strata) or "MEDIUM" end
 function M.SetClampedToScreen(self, on) self.__clamped = on and true or false end
 function M.IsClampedToScreen(self) return self.__clamped == true end
+function M.SetClampRectInsets(self, l, r, t, b) self.__clampInsets = { l, r, t, b } end
+function M.GetClampRectInsets(self)
+  local i = self.__clampInsets or { 0, 0, 0, 0 }
+  return i[1], i[2], i[3], i[4]
+end
 function M.EnableMouse(self, on) self.__mouse = on and true or false end
 function M.IsMouseEnabled(self) return self.__mouse == true end
 function M.GetAlpha(self) return self.__alpha end

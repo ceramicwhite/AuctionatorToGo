@@ -2,10 +2,8 @@ local H = require("harness")
 local test = H.test
 
 -- CurseForge's packager builds the zip from the repository at each tag, following .pkgmeta. This repository keeps the addon in
--- a folder of its own, so .pkgmeta has to say three things: the zip's folder is AuctionatorToGo, the nested folders are
+-- a folder of its own, so .pkgmeta has to say three things: the zip's folder is AuctionatorToGo, the nested folder is
 -- moved up out of it, and everything else at the repository's root stays out. (The packager skips dotfiles by itself.)
--- There are two nested folders: the addon, and AuctionHouseToGo, a stub with the addon's old name that makes the game read
--- the old saved file so the addon can carry it over (tests/test_migration.lua).
 
 local function readAll(path)
   local f = io.open(path, "rb")
@@ -46,15 +44,11 @@ local function pkgmeta()
   return parsePkgmeta(text)
 end
 
-test(".pkgmeta names the zip's folder and moves the addon and the stub up out of it", function()
+test(".pkgmeta names the zip's folder and moves the addon up out of it", function()
   local meta = pkgmeta()
   H.eq(meta["package-as"], "AuctionatorToGo")
   H.eq(meta.moves["AuctionatorToGo/AuctionatorToGo"], "AuctionatorToGo")
-  H.eq(meta.moves["AuctionatorToGo/AuctionHouseToGo"], "AuctionHouseToGo", "the stub that carries the old saved data across")
-  H.eq(#meta.moveOrder, 2, "nothing else is moved")
-  -- A precaution (the packager's source suggests the order does not matter): the addon's move lands on the zip's own folder,
-  -- and the stub sits inside that folder until it has been moved out.
-  H.eq(meta.moveOrder[1], "AuctionatorToGo/AuctionHouseToGo", "the stub is moved first")
+  H.eq(#meta.moveOrder, 1, "nothing else is moved: the old name's stub folder is gone")
 end)
 
 test(".pkgmeta leaves out everything at the root that is not the addon", function()
@@ -66,14 +60,13 @@ test(".pkgmeta leaves out everything at the root that is not the addon", functio
   for entry in p:lines() do
     seen = seen + 1
     local isDotfile = entry:sub(1, 1) == "."
-    local isAddon = entry == "AuctionatorToGo" or entry == "AuctionHouseToGo"
+    local isAddon = entry == "AuctionatorToGo"
     if not isAddon and not isDotfile and not ignored[entry] then missing[#missing + 1] = entry end
   end
   p:close()
   H.truthy(seen > 5, "listed the repository's files")
   H.eq(table.concat(missing, ", "), "", "root entries that would end up in the CurseForge zip")
   H.falsy(ignored["AuctionatorToGo"], "the addon itself is not ignored")
-  H.falsy(ignored["AuctionHouseToGo"], "nor is the stub: without it the old saved data is never read")
 end)
 
 test("the changelog CurseForge shows is written by hand, and covers this version", function()
@@ -90,7 +83,7 @@ end)
 
 -- The GitHub release is built by scripts/package.sh and checked by the workflow. Build the real zip and look inside it, so a
 -- change to either shows here and not after a tag is pushed.
-test("the release zip holds the addon and the stub, and the stub's TOC is in it", function()
+test("the release zip holds the addon and nothing else", function()
   local version = readAll(H.addonDir .. "/AuctionatorToGo.toc"):match("\n## Version: *([^\r\n]+)")
   local out = io.popen('cd "' .. H.root .. '" && scripts/package.sh 2>&1 && unzip -Z1 "dist/AuctionatorToGo-' .. version .. '.zip" | LC_ALL=C sort')
   local text = out:read("a")
@@ -101,9 +94,7 @@ test("the release zip holds the addon and the stub, and the stub's TOC is in it"
     local top = line:match("^([^/]+)/")
     if top and not seen[top] then seen[top] = true; tops[#tops + 1] = top end
   end
-  H.eq(table.concat(tops, ","), "AuctionHouseToGo,AuctionatorToGo", text)
-  H.truthy(text:find("\nAuctionHouseToGo/AuctionHouseToGo.toc\n", 1, true), "the stub's TOC")
-  H.truthy(text:find("\nAuctionHouseToGo/Bindings.xml\n", 1, true), "the stub's empty key bindings file")
+  H.eq(table.concat(tops, ","), "AuctionatorToGo", text)
   H.truthy(text:find("\nAuctionatorToGo/AuctionatorToGo.toc\n", 1, true), "the addon's TOC")
-  H.falsy(text:find("AuctionHouseToGo/Core", 1, true), "none of the old addon's code is in the stub")
+  H.falsy(text:find("AuctionHouseToGo", 1, true), "the stub folder that once carried the old saved data across is not in it")
 end)

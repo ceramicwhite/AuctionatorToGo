@@ -1,9 +1,0 @@
-## Interface: 16001, 120100, 120105
-## Title: Auctionator To Go (old saved data)
-## Notes: Auctionator To Go was called Auction House To Go. This empty addon only lets the game read your saved data from back then, so Auctionator To Go can carry it over the first time you log in. Leave it enabled; a later version removes it.
-## Author: jazzy
-## Version: 2.5.0
-## SavedVariables: AHTG_DB
-## IconTexture: Interface\AddOns\AuctionatorToGo\Media\logo.tga
-## Category: Auctions
-## X-License: MIT

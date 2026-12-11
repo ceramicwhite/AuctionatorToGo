@@ -1,4 +1,0 @@
-<Bindings>
-  <!-- Empty on purpose. Before the rename this folder held the key binding; a copy of the new release unzipped over an old
-       installation replaces that file with this one, so the binding is defined once, by Auctionator To Go. -->
-</Bindings>

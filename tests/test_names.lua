@@ -126,9 +126,9 @@ test("the release workflow and the package script look for the folder that exist
     H.truthy(text:find(NAME .. "/" .. NAME .. ".toc", 1, true), rel .. " names the TOC by its path")
   end
   H.truthy(exists(H.root .. "/" .. NAME .. "/" .. NAME .. ".toc"))
-  -- the zip holds the addon and the stub folder that carries the old saved data across the rename, and the workflow checks both
+  -- the zip holds the addon alone (the stub folder that carried the old saved data across the rename is gone), and the workflow checks that
   local workflow = readAll(H.root .. "/.github/workflows/release.yml")
-  H.truthy(workflow:find('"AuctionHouseToGo AuctionatorToGo "', 1, true), "the workflow expects exactly those two folders in the zip")
-  H.truthy(workflow:find("AuctionHouseToGo/AuctionHouseToGo.toc", 1, true), "and the stub's TOC in it")
-  H.truthy(exists(H.root .. "/AuctionHouseToGo/AuctionHouseToGo.toc"))
+  H.truthy(workflow:find('"AuctionatorToGo "', 1, true), "the workflow expects exactly that folder in the zip")
+  H.falsy(workflow:find("AuctionHouseToGo/AuctionHouseToGo.toc", 1, true), "and no stub's TOC in it")
+  H.falsy(exists(H.root .. "/AuctionHouseToGo/AuctionHouseToGo.toc"), "the stub folder is not in the repository")
 end)
