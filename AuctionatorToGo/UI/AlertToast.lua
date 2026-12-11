@@ -22,6 +22,7 @@ Toast.frame = nil
 local HEAD_H, ROW_H, MORE_H, MARGIN = 26, 36, 18, 6
 
 local function report(err)
+  A.LogError("alerts: telling the player", err)
   local getHandler = A.env.geterrorhandler
   local handler = getHandler and getHandler()
   if handler then handler(err) end

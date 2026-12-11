@@ -44,6 +44,68 @@ local function resolve(path)
   return value
 end
 
+-- How long ago, in the words a person reads: "just now", "5 min ago", "3 h ago".
+local function ago(seconds)
+  if seconds < 60 then return "just now" end
+  if seconds < 3600 then return math.floor(seconds / 60) .. " min ago" end
+  return math.floor(seconds / 3600) .. " h ago"
+end
+
+-- The addons that are loaded, with their versions: another addon hanging its own frames on the Auction House's edge, or hooking the
+-- same functions, is what a report about the panel, the tab or the tooltip most needs to know.
+local MAX_ADDONS = 150
+local function addonsLine()
+  local api = A.env.C_AddOns
+  local count = (api and api.GetNumAddOns) or A.env.GetNumAddOns
+  local info = (api and api.GetAddOnInfo) or A.env.GetAddOnInfo
+  local isLoaded = (api and api.IsAddOnLoaded) or A.env.IsAddOnLoaded
+  local meta = (api and api.GetAddOnMetadata) or A.env.GetAddOnMetadata
+  if not (count and info and isLoaded) then return "Addons loaded: unknown (this client has no addon list)" end
+  local names = {}
+  local ok = pcall(function()
+    for i = 1, math.min(count(), 400) do
+      local first = info(i)
+      local name = type(first) == "table" and first.name or first
+      if name and isLoaded(name) then
+        local version = meta and meta(name, "Version")
+        names[#names + 1] = (version and version ~= "") and (name .. " " .. tostring(version)) or tostring(name)
+      end
+    end
+  end)
+  if not ok then return "Addons loaded: unknown (reading the addon list failed)" end
+  local shown = #names > MAX_ADDONS and (#names - MAX_ADDONS) or 0
+  for _ = 1, shown do names[#names] = nil end
+  return "Addons loaded (" .. (#names + shown) .. "): " .. table.concat(names, ", ") .. (shown > 0 and (", and " .. shown .. " more") or "")
+end
+
+-- What the player changed: an option still at its default is what the code assumes, so only the others are worth a line.
+local function optionsLine()
+  local defaults = A.NewDB().settings
+  local keys = {}
+  for key, value in pairs(A.db.settings or {}) do
+    local kind = type(value)
+    if (kind == "boolean" or kind == "number" or kind == "string") and value ~= defaults[key] then keys[#keys + 1] = key end
+  end
+  if #keys == 0 then return "Options: all at their defaults" end
+  table.sort(keys)
+  local parts = {}
+  for _, key in ipairs(keys) do parts[#parts + 1] = key .. "=" .. tostring(A.db.settings[key]) end
+  return "Options changed from the defaults: " .. table.concat(parts, ", ")
+end
+
+-- Errors this addon caught in itself since the game started (A.LogError); the game's own error window shows the rest.
+local function errorLines()
+  local log = A.errorLog or {}
+  if #log == 0 then return { "Errors caught: none" } end
+  local now = A.env.time and A.env.time() or nil
+  local out = { "Errors caught (" .. #log .. "), newest last:" }
+  for _, e in ipairs(log) do
+    out[#out + 1] = "  " .. ((now and e.time) and ("[" .. ago(now - e.time) .. "] ") or "") .. e.where .. ": " .. e.text
+      .. (e.count > 1 and (" (" .. e.count .. " times)") or "")
+  end
+  return out
+end
+
 function Debug.Lines()
   local lines = {}
   local function add(text) lines[#lines + 1] = text end
@@ -55,6 +117,23 @@ function Debug.Lines()
     local gameVersion, build, _, toc = A.env.GetBuildInfo()
     add("Game " .. tostring(gameVersion) .. " build " .. tostring(build) .. " interface " .. tostring(toc))
   end
+  local now = A.env.time and A.env.time() or nil
+  if now then
+    local dateOk, text = pcall(function() return A.env.date and A.env.date("%Y-%m-%d %H:%M", now) or A.Format.DateTime(now) end)
+    add("Report made: " .. (dateOk and text or tostring(now)))
+  end
+  if A.env.GetLocale then add("Locale: " .. tostring(A.env.GetLocale())) end
+  local screenOk, width, height = false, nil, nil
+  if A.env.GetPhysicalScreenSize then screenOk, width, height = pcall(A.env.GetPhysicalScreenSize) end
+  local parent = A.env.UIParent
+  local scale = parent and parent.GetEffectiveScale and parent:GetEffectiveScale()
+  if (screenOk and width) or scale then
+    add("Screen: " .. ((screenOk and width) and (width .. "x" .. height .. " pixels") or "size unknown")
+      .. (scale and (string.format(", UI scale %.2f", scale)) or ""))
+  end
+  add(optionsLine())
+  for _, line in ipairs(errorLines()) do add(line) end
+  add(addonsLine())
 
   add("— Client APIs —")
   for _, def in ipairs(APIS) do
@@ -144,6 +223,8 @@ end
 -- The report in a window the player can copy from (see UI/DebugWindow.lua). If the window cannot be made, it goes to chat.
 function Debug.Show()
   local window = A.UI and A.UI.DebugWindow
-  local ok = window and pcall(window.Show, "Auctionator To Go diagnostics", table.concat(Debug.Lines(), "\n"))
+  -- In a code fence, so that a GitHub issue keeps the lines and their indentation; what is inside cannot end the fence early.
+  local body = table.concat(Debug.Lines(), "\n"):gsub("```", "'''")
+  local ok = window and pcall(window.Show, "Auctionator To Go diagnostics", "```\n" .. body .. "\n```")
   if not ok then Debug.Print() end
 end

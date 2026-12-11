@@ -12,6 +12,8 @@ local TabHistory = {}
 A.UI.TabHistory = TabHistory
 
 local RANGES = { { 7, "7d" }, { 21, "21d" }, { 90, "90d" }, { 0, "All" } }
+local RANGE_W, RANGE_MIN_W, RANGE_GAP = 44, 30, 3       -- a range button's width, the least it is made, and the space between two
+local VARIANT_W = 130                                   -- the version selector's width, at the right end of the same row
 local GRAPH_SHARE, GRAPH_MIN, GRAPH_MAX = 0.5, 124, 334     -- (the top of the chart holds its style buttons: 14 more than it was)
 local ROW_HEIGHT = 20
 
@@ -80,8 +82,8 @@ function TabHistory.Build(parent)
       view.range = def[1]
       A.Set("historyRange", def[1])
       TabHistory.Update(view, view.itemID)
-    end, { width = 44, height = 22 })
-    if previous then b:SetPoint("LEFT", previous, "RIGHT", 3, 0) else b:SetPoint("LEFT", view.rangeRow, "LEFT", 0, 0) end
+    end, { width = RANGE_W, height = 22 })
+    if previous then b:SetPoint("LEFT", previous, "RIGHT", RANGE_GAP, 0) else b:SetPoint("LEFT", view.rangeRow, "LEFT", 0, 0) end
     view.rangeButtons[def[1]] = b
     previous = b
   end
@@ -108,17 +110,31 @@ function TabHistory.Build(parent)
   view.table.frame:SetPoint("TOPLEFT", view.rangeRow, "BOTTOMLEFT", 0, -4)
   view.table.frame:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
 
-  view:SetScript("OnSizeChanged", function(_, _, height)
+  view:SetScript("OnSizeChanged", function(_, width, height)
     local h = math.max(GRAPH_MIN, math.min(GRAPH_MAX, math.floor(height * GRAPH_SHARE)))
     view.graph.frame:SetHeight(h)
+    view.width = width
+    TabHistory.FitRange(view)
   end)
   return view
+end
+
+-- The range buttons and the version selector (gear with several versions) share one row. In a narrow view (the panel beside the
+-- Auction House, made smaller) the buttons give up some width so the two never overlap; with room they are as wide as ever.
+function TabHistory.FitRange(view)
+  local width = tonumber(view.width)
+  if not (width and view.rangeButtons) then return end
+  local cycle = view.variantCycle
+  local room = width - ((cycle and cycle:IsShown()) and (VARIANT_W + 6) or 0) - (#RANGES - 1) * RANGE_GAP
+  local each = math.max(RANGE_MIN_W, math.min(RANGE_W, math.floor(room / #RANGES)))
+  for _, b in pairs(view.rangeButtons) do b:SetWidth(each) end
 end
 
 -- One selector per distinct set of versions, created once and reused.
 local function ensureVariantCycle(view, keys)
   if #keys <= 1 then
     if view.variantCycle then view.variantCycle:Hide() end
+    TabHistory.FitRange(view)
     return
   end
   view.variantCycles = view.variantCycles or {}
@@ -130,7 +146,7 @@ local function ensureVariantCycle(view, keys)
     cycle = W.Cycle(view.rangeRow, "Version", options, function(key)
       view.variantKey = key
       TabHistory.Update(view, view.itemID)
-    end, { width = 130, height = 22, plain = true })
+    end, { width = VARIANT_W, height = 22, plain = true })
     cycle:SetPoint("RIGHT", view.rangeRow, "RIGHT", 0, 0)
     view.variantCycles[signature] = cycle
   end
@@ -138,6 +154,7 @@ local function ensureVariantCycle(view, keys)
   view.variantCycle = cycle
   cycle:SetValue(view.variantKey or keys[1])
   cycle:Show()
+  TabHistory.FitRange(view)
 end
 
 -- The chart's alert lines, redrawn after the item's alerts changed.

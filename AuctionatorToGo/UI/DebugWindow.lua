@@ -52,7 +52,8 @@ local function create()
   DebugWindow.hint:SetHeight(30)
   DebugWindow.hint:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, -38)
   DebugWindow.hint:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, -38)
-  DebugWindow.hint:SetText("Press Ctrl+C to copy all of this, then paste it where you need it. Esc closes the window.")
+  DebugWindow.hint:SetText("Press Ctrl+C to copy all of this, then paste it into a new issue at github.com/ceramicwhite/AuctionatorToGo/issues "
+    .. "and say what you were doing. Esc closes the window.")
 
   local scroll = CreateFrame("ScrollFrame", "AuctionatorToGoDebugScroll", f, "UIPanelScrollFrameTemplate")
   DebugWindow.scroll = scroll

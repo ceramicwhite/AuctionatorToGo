@@ -27,11 +27,12 @@ A.UI.AHPanel = AHPanel
 
 AHPanel.NAME = "AuctionatorToGoSidePanel"
 AHPanel.WIDTH, AHPanel.GAP = 340, 2              -- the panel's width, and the space between it and the Auction House
-AHPanel.MIN_W, AHPanel.MIN_H = 300, 340          -- the least it can be resized to: what its header, stats and graph strip need
+AHPanel.MIN_W, AHPanel.MIN_H = 300, 470          -- the least it can be resized to: the header, the stats, the chart (124 tall at the least), the range row and
+                                                 -- a day table with its header and three days (the game has no minimum of its own to lean on)
 AHPanel.SCREEN_W, AHPanel.SCREEN_H = 0.96, 0.94  -- the most it can be resized to, as a share of the screen (as the window's)
 AHPanel.GRIP = 16                                -- the resize grip's size
 AHPanel.LOCK = 18                                -- the lock's size
-AHPanel.LOCK_IN = 7                              -- how far the lock reaches into the panel from its left edge (the rest hangs out)
+AHPanel.LOCK_EDGE = 2                            -- how far in from the panel's left edge the lock sits (the border's width): all of it is inside the panel
 AHPanel.RETRY, AHPanel.ATTEMPTS = 0.5, 10        -- seconds between tries at finding the Auction House's frame; how many tries
 
 AHPanel.frame, AHPanel.view, AHPanel.grip, AHPanel.lock = nil, nil, nil, nil
@@ -47,7 +48,10 @@ local done = {}               -- [frame][method name] = true once hooked: a hook
 -- Runs fn; an error in it is kept for /atg debug and goes no further (this runs inside the game's own calls).
 local function guarded(fn, ...)
   local ok, err = pcall(fn, ...)
-  if not ok then AHPanel.lastError = tostring(err) end
+  if not ok then
+    AHPanel.lastError = tostring(err)
+    A.LogError("Auction House panel", err)
+  end
   return ok
 end
 
@@ -100,13 +104,13 @@ end
 
 -- The padlock on the panel's left edge, halfway down: closed while the panel is held by the Auction House, open while it is on its
 -- own. A click is the Options box, from the panel itself. It is drawn from colour textures (a body, and a shackle that is open on
--- its right side when unlocked), so it needs nothing from the game's art; and it hangs over the edge, mostly on the outside, where
--- the panel's own content never goes.
+-- its right side when unlocked), so it needs nothing from the game's art. It sits wholly inside the panel, on its left edge: hung across
+-- the edge it was half under the Auction House's own border (attached) and half under the panel's own fill (on its own).
 local function buildLock(f)
   local b = A.UI.Widgets.Button(f, "", function(_, button)
     if button == "LeftButton" then A.Set("ahPanelAttached", not attached()) end      -- (a Button answers the right one too: not this)
   end, { width = AHPanel.LOCK, height = AHPanel.LOCK })
-  b:SetPoint("RIGHT", f, "LEFT", AHPanel.LOCK_IN, 0)
+  b:SetPoint("LEFT", f, "LEFT", AHPanel.LOCK_EDGE, 0)
   b:SetFrameLevel(f:GetFrameLevel() + 50)           -- above the panel's edge, and above whatever the Auction House has there
   local function bar(w, h)
     local t = b:CreateTexture(nil, "OVERLAY")
@@ -139,6 +143,10 @@ end
 local function paintLock(held)
   local b = AHPanel.lock
   if not b then return end
+  -- A frame is drawn over every frame in a lower strata whatever the frame levels, so a lock left in a lower strata than its panel is
+  -- under the panel's own fill (seen in the game: a detached panel in HIGH over a lock left in MEDIUM). It is always in the panel's.
+  local strata = AHPanel.frame and AHPanel.frame:GetFrameStrata()
+  if strata and b:GetFrameStrata() ~= strata then b:SetFrameStrata(strata) end
   b.locked = held
   local c = held and C.gold or C.good
   for _, t in ipairs({ b.body, b.shackleLeft, b.shackleRight, b.shackleTop }) do Theme.SetColor(t, c) end
@@ -228,8 +236,7 @@ local function float(f, ahf)
   local maxW, maxH = math.floor(screen:GetWidth() * AHPanel.SCREEN_W), math.floor(screen:GetHeight() * AHPanel.SCREEN_H)
   if f:GetParent() ~= screen then f:SetParent(screen) end
   if f:GetFrameStrata() ~= "HIGH" then f:SetFrameStrata("HIGH") end
-  f:SetClampedToScreen(true)                       -- it cannot be lost off the screen, nor its lock (which hangs out on the left)
-  f:SetClampRectInsets(-(AHPanel.LOCK - AHPanel.LOCK_IN), 0, 0, 0)     -- (a negative left inset is a minimum distance from the edge)
+  f:SetClampedToScreen(true)                       -- it cannot be lost off the screen
   if f.SetResizeBounds then
     f:SetResizeBounds(AHPanel.MIN_W, AHPanel.MIN_H, maxW, maxH)
   else
@@ -468,6 +475,39 @@ function AHPanel.DebugLines()
     line = "Auction House panel: not hooked yet" .. (AHPanel.problem and (" (" .. AHPanel.problem .. ")")
       or " (it is when the Auction House opens)")
   end
-  if AHPanel.lastError then return { line, "Auction House panel: the last error was " .. AHPanel.lastError } end
-  return { line }
+  local out = { line }
+  if AHPanel.lastError then out[#out + 1] = "Auction House panel: the last error was " .. AHPanel.lastError end
+  for _, extra in ipairs(AHPanel.GeometryLines()) do out[#out + 1] = extra end
+  return out
+end
+
+-- Where the two frames are and what they are drawn in, for a report about the panel or its lock being covered or out of place.
+local function describe(f)
+  local left, bottom = tonumber(f:GetLeft()) or 0, tonumber(f:GetBottom()) or 0
+  return string.format("strata %s, level %d, %.0fx%.0f at %.0f,%.0f, scale %.2f", tostring(f:GetFrameStrata()),
+    tonumber(f:GetFrameLevel()) or 0, tonumber(f:GetWidth()) or 0, tonumber(f:GetHeight()) or 0, left, bottom,
+    tonumber(f:GetEffectiveScale()) or 1)
+end
+
+function AHPanel.GeometryLines()
+  local lines = {}
+  local ok = pcall(function()
+    local f, ahf = AHPanel.frame, A.env.AuctionHouseFrame
+    if f then
+      local parent = f:GetParent()
+      local parentName = parent == A.env.UIParent and "UIParent" or (parent and parent.GetName and parent:GetName()) or "an unnamed frame"
+      lines[#lines + 1] = "Auction House panel frame: parent " .. parentName .. ", " .. describe(f) .. ", " .. (f:IsShown() and "shown" or "hidden")
+        .. (AHPanel.lock and (", lock strata " .. tostring(AHPanel.lock:GetFrameStrata()) .. ", lock level " .. tostring(AHPanel.lock:GetFrameLevel())) or "")
+    end
+    if type(ahf) == "table" and ahf.GetFrameStrata then lines[#lines + 1] = "Auction House frame: " .. describe(ahf) end
+    local g = A.db and A.db.sidePanel
+    if type(g) == "table" and g.point and g.x and g.y then
+      lines[#lines + 1] = string.format("Auction House panel saved place: %s/%s %s,%s, %sx%s", tostring(g.point), tostring(g.relPoint),
+        tostring(g.x), tostring(g.y), tostring(g.w), tostring(g.h))
+    else
+      lines[#lines + 1] = "Auction House panel saved place: none"
+    end
+  end)
+  if not ok then lines[#lines + 1] = "Auction House panel: its frames could not be read" end
+  return lines
 end

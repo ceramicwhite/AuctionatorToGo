@@ -614,6 +614,7 @@ local CONFIRM_NAME = "AuctionatorToGoConfirm"
 local CONFIRM_W, CONFIRM_H, CONFIRM_BUTTON_W = 400, 200, 128
 
 local function reportError(err)
+  A.LogError("confirm window: what a button does", err)
   local getHandler = geterrorhandler
   local handler = getHandler and getHandler()
   if handler then handler(err) end

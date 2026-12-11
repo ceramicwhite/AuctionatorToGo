@@ -1,5 +1,7 @@
 # Auctionator To Go
 
+**Made by Jasper Forever** (NA PvP). Whisper me in game with ideas, comments and feedback.
+
 **Check Auction House prices from anywhere in the world.** Search every item you have scanned, see its price history, and see what you sold, bought and own, without standing at the Auction House. It also finds deals and tells you when a price you are waiting for comes up.
 
 Works with the **Auctionator** addon, or on its own: without Auctionator, Auctionator To Go scans the Auction House itself. Made for **WoW Forever**.
@@ -22,7 +24,7 @@ Auctionator only shows its data when you are at the Auction House. Auctionator T
 
 ## New: tools for trading
 
-Beyond looking prices up, Auctionator To Go now tells you what to do with them. Five of these tools (all but Confidence) came from ideas in the Goonberg Terminal addon (credit at the end of this page).
+Beyond looking prices up, Auctionator To Go now tells you what to do with them.
 
 ### Deal Finder
 
@@ -139,8 +141,10 @@ If you also run Zygor Guides (Forever), Auctionator To Go reads the Auction Hous
 
 Auctionator To Go is the new name of Auction House To Go. Version 2.5.0 carried your saved data across the rename with a small second folder, `AuctionHouseToGo`; that folder is no longer in the download and this version does not look in the old saved file. If you are on a version older than 2.5.0 and want your sales, purchases, watch list, alerts, settings and price history with you, install 2.5.0 first (it is on the Files tab), log in once on each WoW account, then update to this version; the small `AuctionHouseToGo` folder 2.5.0 left can be deleted afterwards. If the old Auction House To Go is still in your AddOns folder with its own files, it keeps running beside this addon; Auctionator To Go says so in chat. Delete the old folder.
 
-## Credits
+## Found a bug?
 
-The Deal Finder, price alerts, candlestick graphs, estimated sales per day and the selling lines on the tooltip took their ideas from the **Goonberg Terminal** addon. Auctionator To Go has its own code: what it took from Goonberg Terminal was the ideas.
+Type `/atg debug` in the game. A window opens with a report about your game, the other addons you have loaded, the options you changed, any errors Auctionator To Go caught in itself and what it found at the Auction House; all of it is already selected, so press **Ctrl+C** to copy it.
 
-Made for use with **Auctionator** by its authors, which this addon only reads.
+Then open a new issue at https://github.com/ceramicwhite/AuctionatorToGo/issues, paste the report into it and write what you were doing, what you expected to happen and what happened instead (a screenshot helps a lot). The report has no character names, gold or item lists; it does have your realm and faction and the names of your loaded addons.
+
+The report gives whoever reads the issue the facts they would otherwise have to ask you for, and what you were doing is the rest. Ideas and feedback are welcome there too, or whisper **Jasper Forever** in game.

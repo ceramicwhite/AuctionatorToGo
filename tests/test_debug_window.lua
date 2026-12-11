@@ -32,7 +32,8 @@ test("/atg debug opens a window holding every line of the report, selected and r
   local D = A.UI.DebugWindow
   H.truthy(D.frame and D.frame:IsShown(), "the window is open")
   H.eq(D.frame:GetName(), "AuctionatorToGoDebug")
-  H.eq(D.edit:GetText(), table.concat(A.Debug.Lines(), "\n"), "the box holds the report, one line per line")
+  -- (in a code fence, so that a GitHub issue keeps its lines and their indentation when it is pasted there)
+  H.eq(D.edit:GetText(), "```\n" .. table.concat(A.Debug.Lines(), "\n") .. "\n```", "the box holds the report, one line per line")
   H.truthy(D.edit:GetText():find("Auctionator: ready", 1, true))
   H.truthy(D.edit.__focused, "the box has the keyboard, so Ctrl+C copies at once")
   H.truthy(D.edit.__highlight, "and everything in it is selected")
@@ -49,6 +50,23 @@ test("the window says how to copy, and has a Select all and a Close button", fun
   H.truthy(D.edit.__highlight, "Select all selects the text again")
   D.closeButton:Click()
   H.falsy(D.frame:IsShown(), "Close closes it")
+end)
+
+test("the window says where to post the report: the issues page of the addon's repository, with what the player was doing", function()
+  local A = boot()
+  A.Slash.Handle("debug")
+  local hint = plain(A.UI.DebugWindow.hint:GetText())
+  H.truthy(hint:find("github.com/ceramicwhite/AuctionatorToGo/issues", 1, true), hint)
+  H.truthy(hint:find("what you were doing", 1, true), hint)
+end)
+
+test("the copied report starts and ends with a code fence, and the lines between are the report", function()
+  local A = boot()
+  A.LogError("somewhere", "an error whose text has ``` in it")          -- (what an error says is not ours to trust)
+  A.Slash.Handle("debug")
+  local text = A.UI.DebugWindow.edit:GetText()
+  H.truthy(text:sub(1, 4) == "```\n" and text:sub(-4) == "\n```", "fenced")
+  H.falsy(text:sub(5, -5):find("```", 1, true), "and nothing inside could end the fence early")
 end)
 
 test("Escape closes it, from the window and from the box", function()

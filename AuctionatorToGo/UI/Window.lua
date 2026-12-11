@@ -412,6 +412,7 @@ local function create()
   for _, build in ipairs(builders) do
     local ok, err = pcall(build, f)
     if not ok then
+      A.LogError("window: building one of its parts", err)
       local handler = geterrorhandler and geterrorhandler()
       if handler then handler(err) end
     end
