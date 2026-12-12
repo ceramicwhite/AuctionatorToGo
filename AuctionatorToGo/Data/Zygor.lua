@@ -231,6 +231,13 @@ local function sync(opts)
     seen.time = scan.time                        -- a newer time over the very same table: Zygor did not refill it
     return "unchanged"
   end
+  -- The same table again, from a record that is not marked (a copy from before gear was taken, which noted a newer time over
+  -- the very same table as unchanged and moved only `seen.time`): what is copied now is that table's weapons and armor, so it
+  -- is copied as the scan it came from, not as a new one made at the newer time.
+  local copiedAt = s.scans[key]
+  if seen and seen.sig == sig and copiedAt and copiedAt > 0 and copiedAt < scan.time then
+    scan.time, scan.day = copiedAt, A.Adapter.TimeToDay(copiedAt)
+  end
   -- Far emptier than the last scan: Zygor was cut short. Not remembered as dealt with, since it may yet be refilled.
   if seen and count * 2 < seen.count then return "incomplete" end
 
