@@ -192,7 +192,7 @@ local function create()
   Settings_.zygorNote:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 20, y)
   Settings_.zygorNote:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
   Settings_.zygorNote:SetText("Optional. Zygor's scan is added to your prices, and Auctionator To Go keeps its own copy of it "
-    .. "(/atg reset zygor erases it). Weapons and armor are left out.")
+    .. "(/atg reset zygor erases it). A weapon or armor gets its lowest price over all its versions.")
   y = y - 54
 
   y = section(f, y, "Saved file")

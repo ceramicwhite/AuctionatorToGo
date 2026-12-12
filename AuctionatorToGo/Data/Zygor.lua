@@ -13,8 +13,12 @@ local ADDON, A = ...
 --
 -- Each new scan is copied into Auctionator To Go's own saved data, one price day per item, so the history Zygor does not keep builds
 -- up here one day at a time, up to Auctionator's history window. The Adapter then reads Auctionator's days and these as one
--- series. Zygor stores a bare item id, with no item level or random suffix, so weapons and armor (whose price depends on them)
--- are left out rather than shown at their cheapest variant.
+-- series. Zygor stores a bare item id, with no item level or random suffix, so a weapon or armor has one price here: its
+-- lowest over all its versions. That is exactly what Auctionator keeps under such an item's plain key ("123": every scan adds
+-- each version's auctions to it, and a version also gets a key of its own, "g:123:200", only from item level 168), so the plain
+-- key is updated from Zygor's scan like any other item's, and the keys of single versions are left to Auctionator. (Before 2.6.1
+-- they were left out, and a piece of gear kept the price of Auctionator's last scan beside a status that said the newest scan
+-- was Zygor's.)
 --
 -- LastScan is not proof that the table holds a whole new scan. Zygor moves it when a scan starts arriving but empties and
 -- refills the table only once analysis starts, so a scan that times out or fails leaves the new time over the old table, and one
@@ -92,7 +96,8 @@ function Zygor.Summarize(prices)
   return low, atLow, math.min(total, MAX_QTY)
 end
 
--- true: an item with one price; false: a weapon or armor; nil: the client has no such item (the same test Data/Items.lua uses).
+-- true: an item with one price; false: a weapon or armor (counted, and copied under its plain key); nil: the client has no such
+-- item (the same test Data/Items.lua uses).
 local function plain(id)
   local _, _, _, _, icon, class = A.env.C_Item.GetItemInfoInstant(id)
   if class == nil and icon == nil then return nil end
@@ -103,7 +108,8 @@ end
 -- Auctionator To Go's copy: ATG_DB.zygor = {
 --   realms = { [faction - realm] = { [item key] = "last|day,low,high,qty;..." } },   the website export's own packed text
 --   scans  = { [faction - realm] = when the newest copied scan was made },
---   seen   = { [faction - realm] = { time, count, sig } },   the newest scan looked at, copied or not (see Sync)
+--   seen   = { [faction - realm] = { time, count, sig, gear } },   the newest scan looked at, copied or not (see Sync); `gear`
+--            says the copy took weapons and armor (2.6.1), which a copy made before did not
 -- }
 -- One bucket per faction and realm, as Zygor keeps them.
 -- ---------------------------------------------------------------------------
@@ -185,7 +191,9 @@ local function sync(opts)
   local t, s, key = bucket(true)
   if not t then return "absent" end
   local seen = s.seen[key]
-  if (s.scans[key] or 0) >= scan.time or (seen and seen.time >= scan.time) then return "unchanged" end
+  -- a scan copied before weapons and armor were taken (no `gear` mark on its record) is copied once more, with them
+  local current = seen and seen.gear
+  if current and ((s.scans[key] or 0) >= scan.time or seen.time >= scan.time) then return "unchanged" end
   if inflight and inflight.time >= scan.time and not opts.now then return "busy" end
   local C = A.env.C_Item
   if not (C and C.GetItemInfoInstant) then return "unsupported" end
@@ -217,7 +225,7 @@ local function sync(opts)
     end
   end
   local sig = string.format("%d:%.0f:%.0f:%.0f", count, points, units, value)
-  if seen and seen.sig == sig then
+  if current and seen.sig == sig then
     seen.time = scan.time                        -- a newer time over the very same table: Zygor did not refill it
     return "unchanged"
   end
@@ -246,8 +254,7 @@ local function sync(opts)
       stats.unknown = stats.unknown + 1
       return
     elseif kind == false then
-      stats.gear = stats.gear + 1
-      return
+      stats.gear = stats.gear + 1          -- (copied all the same: see the top of this file)
     end
     local itemKey = tostring(id)
     local series = A.Export.Unpack(t[itemKey]) or { days = {} }
@@ -270,7 +277,7 @@ local function sync(opts)
   local sweepTables, sweepKeys, sweepAt
   local function startSweep()
     s.scans[key] = scan.time
-    s.seen[key] = { time = scan.time, count = count, sig = sig }
+    s.seen[key] = { time = scan.time, count = count, sig = sig, gear = true }
     sweepTables, sweepKeys, sweepAt = {}, {}, 1
     for name, tb in pairs(s.realms) do
       if type(tb) ~= "table" then
@@ -356,7 +363,7 @@ function Zygor.DebugLine()
   if not Zygor.Enabled() then return "Zygor Guides: installed, switched off in the options" end
   local last, at = Zygor.last, Zygor.LastScan()
   if last then
-    return string.format("Zygor Guides: copied %d items from the scan of %s (left out %d weapons and armor, %d the game does not know)",
+    return string.format("Zygor Guides: copied %d items from the scan of %s (%d of them weapons and armor; left out %d the game does not know)",
       last.items, A.Format.DateTime(last.time), last.gear, last.unknown)
   end
   if at then return "Zygor Guides: using the scan of " .. A.Format.DateTime(at) end
