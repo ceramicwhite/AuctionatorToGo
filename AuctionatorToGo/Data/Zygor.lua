@@ -191,9 +191,11 @@ local function sync(opts)
   local t, s, key = bucket(true)
   if not t then return "absent" end
   local seen = s.seen[key]
+  local looked = math.max(s.scans[key] or 0, seen and seen.time or 0)       -- the newest scan copied or looked at before
+  if looked > scan.time then return "unchanged" end                         -- an older one is never copied
   -- a scan copied before weapons and armor were taken (no `gear` mark on its record) is copied once more, with them
   local current = seen and seen.gear
-  if current and ((s.scans[key] or 0) >= scan.time or seen.time >= scan.time) then return "unchanged" end
+  if current and looked >= scan.time then return "unchanged" end
   if inflight and inflight.time >= scan.time and not opts.now then return "busy" end
   local C = A.env.C_Item
   if not (C and C.GetItemInfoInstant) then return "unsupported" end

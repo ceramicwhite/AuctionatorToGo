@@ -43,6 +43,7 @@ test("the Zygor option is on by default, says what it does, and copies and reloa
   local note = plain(S.zygorNote:GetText()):lower()
   H.truthy(note:find("optional", 1, true), "says it is optional")
   H.falsy(note:find("left out", 1, true), "weapons and armor are no longer left out of it")
+  H.truthy(note:find("weapons and armor are included", 1, true), "and the note says they are in")
 
   local calls = {}
   A.Main.SyncZygor = function() calls[#calls + 1] = "copy" end

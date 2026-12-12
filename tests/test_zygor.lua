@@ -179,6 +179,22 @@ test("a scan copied before weapons and armor were taken is copied again, once", 
   H.eq((sync(A)), "unchanged", "and not again after that")
 end)
 
+test("a scan older than the one already copied is not copied, whether or not its record has the gear mark", function()
+  for _, marked in ipairs({ true, false }) do
+    local A, env = load()
+    sync(A)
+    local newest = A.Zygor.LastScan()
+    if not marked then
+      for _, seen in pairs(A.db.zygor.seen) do seen.gear = nil end
+    end
+    env.ZGV.db.factionrealm.LastScan = newest - 600
+    env.ZGV.db.factionrealm.gold_scan_data[1][3797] = { [1] = 1 }       -- and not a table that could be told from the same one
+    H.eq((sync(A)), "unchanged", "an older time, marked " .. tostring(marked))
+    H.eq(A.Zygor.LastScan(), newest, "the newest copy is still the newest, marked " .. tostring(marked))
+    H.eq(A.Zygor.Series("3797").last, 1800, "and nothing was overwritten, marked " .. tostring(marked))
+  end
+end)
+
 test("a newer scan on the same day merges the way Auctionator's own saves do", function()
   local A, env = load()
   sync(A)
