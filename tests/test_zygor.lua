@@ -22,8 +22,9 @@ local function plain(s)
   return s
 end
 
--- 2011 is a weapon and 5079 a piece of armor (Zygor stores neither item level nor suffix for them); the client has
--- never heard of 7430; everything else is a plain item.
+-- 2011 is a weapon and 5079 a piece of armor (Zygor stores neither item level nor suffix for them, so what it has for
+-- them is the lowest price over all their versions, the same number Auctionator keeps under their plain item id); the
+-- client has never heard of 7430; everything else is a plain item.
 local CLASS = { [2011] = 2, [5079] = 4 }
 local UNKNOWN = { [7430] = true }
 local function instant(id)
@@ -129,8 +130,8 @@ test("Sync copies a scan into Auctionator To Go's own store as one price day per
   local A = load()
   local status, stats = sync(A)
   H.eq(status, "done")
-  H.eq(stats.items, 9)
-  H.eq(stats.gear, 2, "the weapon and the armor")
+  H.eq(stats.items, 11, "every item the client knows, weapons and armor with them")
+  H.eq(stats.gear, 2, "of which the weapon and the armor")
   H.eq(stats.unknown, 1, "the item the client does not know")
   H.eq(A.Zygor.Series("3797"), { key = "3797", last = 1800, days = { { day = 1005, low = 1800, high = 1800, qty = 13 } } })
   H.eq(A.Zygor.Series("12803").days[1], { day = 1005, low = 4650, high = 4650, qty = 275 })
@@ -138,15 +139,15 @@ test("Sync copies a scan into Auctionator To Go's own store as one price day per
   H.eq(A.Zygor.Series("8952").days[1], { day = 1005, low = 298, high = 298, qty = 593 })
 end)
 
-test("weapons, armor and items the client does not know are left out", function()
+test("weapons and armor are copied under their plain item id; items the client does not know are left out", function()
   local A = load()
   sync(A)
-  H.eq(A.Zygor.Series("2011"), nil, "weapon")
-  H.eq(A.Zygor.Series("5079"), nil, "armor")
+  H.eq(A.Zygor.Series("2011"), { key = "2011", last = 6095, days = { { day = 1005, low = 6095, high = 6095, qty = 25 } } }, "weapon")
+  H.eq(A.Zygor.Series("5079"), { key = "5079", last = 17099, days = { { day = 1005, low = 17099, high = 17099, qty = 16 } } }, "armor")
   H.eq(A.Zygor.Series("7430"), nil, "unknown")
   local keys = A.Zygor.Keys()
   table.sort(keys)
-  H.eq(keys, { "11942", "12803", "13468", "14196", "14935", "15646", "3797", "8952", "9930" })
+  H.eq(keys, { "11942", "12803", "13468", "14196", "14935", "15646", "2011", "3797", "5079", "8952", "9930" })
 end)
 
 test("without a way to tell what an item is, nothing is copied rather than guessed", function()
@@ -162,6 +163,20 @@ test("the same scan is not read twice", function()
   H.eq((sync(A)), "done")
   H.eq((sync(A)), "unchanged")
   H.eq(#A.Zygor.Series("3797").days, 1)
+end)
+
+test("a scan copied before weapons and armor were taken is copied again, once", function()
+  local A = load()
+  sync(A)
+  -- what 2.6.0 left behind for the same scan: no weapons or armor, and a record of it without the mark that gear was taken
+  for _, bucket in pairs(A.db.zygor.realms) do bucket["2011"], bucket["5079"] = nil, nil end
+  for _, seen in pairs(A.db.zygor.seen) do seen.gear = nil end
+  H.eq(A.Zygor.Series("2011"), nil)
+  H.eq((sync(A)), "done", "the very same scan, taken again")
+  H.eq(A.Zygor.Series("2011").last, 6095, "with its weapon")
+  H.eq(A.Zygor.Series("5079").last, 17099, "and its armor")
+  H.eq(#A.Zygor.Series("3797").days, 1, "and what was there is not doubled")
+  H.eq((sync(A)), "unchanged", "and not again after that")
 end)
 
 test("a newer scan on the same day merges the way Auctionator's own saves do", function()
@@ -295,7 +310,7 @@ test("an item only Zygor has seen is in the index and has a series", function()
   local A = load()
   sync(A)
   local index = A.Adapter.BuildIndex()
-  H.eq(index.count, 5 + 9)
+  H.eq(index.count, 5 + 11, "Auctionator's five and Zygor's eleven (its weapon and armor are in the index too)")
   H.eq(index.items[3797].base, "3797")
   H.eq(index.items[3797].keys, { "3797" })
   H.eq(A.Adapter.GetSeries("3797").last, 1800)
@@ -404,7 +419,8 @@ test("a Zygor scan gives the count at the lowest price, which Auctionator's save
   sync(A)
   H.eq({ A.Depth.Get("3797") }, { 1800, 3, 13, 1005 })
   H.eq({ A.Depth.Get("12803") }, { 4650, 2, 275, 1005 })
-  H.eq(A.Depth.Get("2011"), nil, "no count for what was left out")
+  H.eq({ A.Depth.Get("2011") }, { 6095, 1, 25, 1005 }, "a weapon has one too: the count over all its versions")
+  H.eq(A.Depth.Get("7430"), nil, "no count for what the game does not know")
 end)
 
 test("a count Auctionator To Go heard from Auctionator the same day is not replaced by an older Zygor scan's", function()
@@ -799,9 +815,23 @@ test("at login the addon reads Zygor's scan and its items are priced", function(
   H.eq(A.Controller.PriceOf(3797), 1800)
   H.eq(A.Controller.Variants(3797), { "3797" })
   H.eq(A.Controller.PriceOf(12359), 11240, "Auctionator's items are as they were")
-  H.eq(A.Controller.PriceOf(2011), nil, "the weapon was left out")
+  H.eq(A.Controller.PriceOf(2011), 6095, "the weapon is priced by it too: Zygor's lowest for the id is Auctionator's price for the plain key")
   local onAH, atLowest, fromScan = A.Controller.Depth(3797)
   H.eq({ onAH, atLowest, fromScan }, { 13, 3, true }, "the count at the lowest price comes with it")
+end)
+
+-- The case a player met: a trinket (armor) that Auctionator last priced at 24,000 (its day's high) after a scan that had it at
+-- 500 earlier the same day, while the Auction House now has it at 6,095. Zygor's newer scan had it, and was ignored because it
+-- is armor, so the item showed the old price beside a "last scan" that said it was fresh.
+test("a newer Zygor scan updates the price of a piece of gear that Auctionator priced earlier the same day", function()
+  local A, env = bootZ()
+  local realm = env.AUCTIONATOR_PRICE_DATABASE.TestRealm
+  realm["2011"] = { m = 24000, h = { ["1005"] = 24000 }, l = { ["1005"] = 500 }, a = { ["1005"] = 27 } }
+  A.Main.OnLogin()
+  env.C_Timer.flush()
+  H.eq(A.Controller.PriceOf(2011), 6095, "Zygor's scan is newer than Auctionator's, so its price is the last one")
+  local day = A.Adapter.GetSeries("2011").days[1]
+  H.eq({ day.day, day.low, day.high }, { 1005, 500, 24000 }, "and the day still has its lowest and highest of the scans")
 end)
 
 test("logging in with only a Zygor scan, not yet copied, does not say there are no prices", function()
@@ -871,8 +901,9 @@ test("diagnostics say what Zygor contributed", function()
   env.C_Timer.flush()
   local text = plain(table.concat(A.Debug.Lines(), "\n"))
   H.truthy(text:find("Zygor Guides", 1, true), text)
-  H.truthy(text:find("9 items", 1, true), "how many it copied")
-  H.truthy(text:find("2 weapons and armor", 1, true), "what it left out")
+  H.truthy(text:find("11 items", 1, true), "how many it copied")
+  H.truthy(text:find("2 of them weapons and armor", 1, true), "how many of those are gear")
+  H.truthy(text:find("1 the game does not know", 1, true), "what it left out")
 
   local B = bootZ({ noZygor = true })
   B.Main.OnLogin()
@@ -960,7 +991,7 @@ test("the report says what Zygor's own table holds, what the last check answered
   H.truthy(text:find("Zygor's own table: scan time", 1, true), text)
   H.truthy(text:find("12 items, scan state SS_IDLE", 1, true), "what Zygor holds and what it is doing")
   H.truthy(text:find("Last check: done at", 1, true), "what the last check answered")
-  H.truthy(text:find("Auctionator To Go's copy for Horde - TestRealm: 9 items", 1, true), "what Auctionator To Go has copied, and for which faction")
+  H.truthy(text:find("Auctionator To Go's copy for Horde - TestRealm: 11 items", 1, true), "what Auctionator To Go has copied, and for which faction")
 
   env.ZGV.db.factionrealm.LastScan = Fx.NOW - 60             -- a newer time over the very same table
   H.eq((A.Zygor.Sync({})), "unchanged")

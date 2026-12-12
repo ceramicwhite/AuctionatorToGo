@@ -266,8 +266,11 @@ Auctionator's, or beside its own scan. Without Zygor nothing changes.
   by you, and a scan time that cannot be right.
 - **At lowest** and **On AH** come straight from the scan, since Zygor records every price and how many sit at it,
   unless Auctionator saved a count for the item the same day or later.
-- **Weapons and armor are left out.** Zygor saves only an item id, with no item level or random suffix, so one id
-  would mix different items at their cheapest price. Everything else is used.
+- **Weapons and armor have one price.** Zygor saves only an item id, with no item level or random suffix, so what it
+  gives for a weapon or armor is its lowest price over all its versions. That is the price Auctionator keeps for the item
+  itself (its plain key: every scan adds each version's auctions to it), so a Zygor scan updates it like any other item's.
+  The price of one version of a piece of gear (an item level from 168, which Auctionator gives a key of its own) is only
+  updated by Auctionator's own scans. Items the game does not know are left out.
 - Zygor leaves out your own auctions and auctions with no buyout, so its lowest price is the lowest of other people's.
 - Size: Auctionator To Go's copy holds up to 21 days (Auctionator's window) of every item Zygor saw, about 3 MB for 7,000 items,
   in the saved file.

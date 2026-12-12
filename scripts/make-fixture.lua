@@ -196,7 +196,7 @@ local function build(name, count, days, withPersonal, withZygor)
   local meta = { realm = REALM, faction = "Horde", character = "Thrall-" .. REALM, today = TODAY, days = days }
 
   -- a Zygor Guides scan (the optional second source, Data/Zygor.lua): some items Auctionator also has, so their days merge,
-  -- and some only Zygor has. Weapons and armor are in it too, which the addon leaves out.
+  -- and some only Zygor has. Weapons and armor are in it too, which the addon takes under their plain ids.
   if withZygor then
     local scan, zids, overlap = {}, {}, 0
     for _, id in ipairs(ids) do

@@ -123,7 +123,7 @@ Auctionator is optional. With none installed, Auctionator To Go scans the Auctio
 
 ### Works with Zygor Guides (optional)
 
-If you also run Zygor Guides (Forever), Auctionator To Go reads the Auction House scan Zygor saves and uses it beside Auctionator's. Zygor's prices join the same history, and its data is only read, never written. Weapons and armor are left out, since Zygor does not save what tells two of them apart. Turn it off in Options.
+If you also run Zygor Guides (Forever), Auctionator To Go reads the Auction House scan Zygor saves and uses it beside Auctionator's. Zygor's prices join the same history, and its data is only read, never written. A weapon or armor gets the lowest price over all its versions, which is the price Auctionator keeps for the item itself. Turn it off in Options.
 
 ### Comfortable to use
 

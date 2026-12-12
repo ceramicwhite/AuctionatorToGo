@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.6.1
+
+- **A Zygor scan now updates weapons and armor.** If you scan with Zygor Guides, a weapon or a piece of armor (a trinket, say) kept the price from Auctionator's last scan, even when Zygor's scan, made later, had it at a very different price, because Zygor's scan was not used for weapons and armor at all. It is now. Zygor does not save an item level or random suffix, so what it gives for a weapon or armor is its lowest price over all its versions, which is the price Auctionator keeps for the item itself. The price of one version of a piece of gear (item level 168 and up, which Auctionator gives a key of its own) is still only updated by Auctionator's own scans. A Zygor scan you already have is copied again, once, with its weapons and armor, the next time you log in or open the window.
+
 ## 2.6.0
 
 - **Move and resize the panel beside the Auction House.** Other addons hang panels on the Auction House's edge too, and they could cover this one. Click the **padlock** on the panel's left edge (or turn off Options > *Keep it attached to the Auction House*) and the panel becomes a window of its own, with the padlock open: drag it anywhere by its top or any bare part of it, and resize it with the grip at its bottom-right corner (it is kept between the smallest size it can be drawn in and most of the screen, and cannot be lost off the screen). It still opens when you click an item at the Auction House, but where you left it and as big as you left it, for every item and every visit, and it goes when the Auction House closes. **Reset position** beside the box, or `/atg reset panel`, puts it back beside the Auction House at its usual size. Click the padlock again to lock it back onto the Auction House. It is attached to the Auction House to start with, as before.
