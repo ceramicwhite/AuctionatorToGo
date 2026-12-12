@@ -179,6 +179,24 @@ test("a scan copied before weapons and armor were taken is copied again, once", 
   H.eq((sync(A)), "unchanged", "and not again after that")
 end)
 
+test("gear is backfilled at the time of the scan that was copied, not of a newer time over the same table", function()
+  local A, env = load({ scan = Fx.NOW - 2 * 86400 })           -- copied on day 1003
+  sync(A)
+  local copiedAt = A.Zygor.LastScan()
+  -- what 2.6.0 left: no gear, no mark, and the record's time moved on to a later scan time over the very same table (Zygor
+  -- moves LastScan when a scan starts, and 2.6.0 noted that as "unchanged" and copied nothing)
+  for _, bucket in pairs(A.db.zygor.realms) do bucket["2011"], bucket["5079"] = nil, nil end
+  for _, seen in pairs(A.db.zygor.seen) do seen.gear, seen.time = nil, Fx.NOW - 60 end
+  env.ZGV.db.factionrealm.LastScan = Fx.NOW - 60
+  H.eq((sync(A)), "done", "the gear is brought in")
+  H.eq(A.Zygor.Series("2011").days, { { day = 1003, low = 6095, high = 6095, qty = 25 } }, "on the day of the scan it came from")
+  H.eq(A.Zygor.LastScan(), copiedAt, "the newest scan copied is still that one")
+  H.eq(#A.Zygor.Series("3797").days, 1, "no second day of the same prices")
+  H.eq(A.Zygor.Series("3797").days[1].day, 1003)
+  H.eq((sync(A)), "unchanged", "and the later time over the same table is noted as unchanged again")
+  H.eq(A.Zygor.LastScan(), copiedAt)
+end)
+
 test("a scan older than the one already copied is not copied, whether or not its record has the gear mark", function()
   for _, marked in ipairs({ true, false }) do
     local A, env = load()
