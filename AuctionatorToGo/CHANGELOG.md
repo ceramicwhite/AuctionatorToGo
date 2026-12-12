@@ -2,7 +2,7 @@
 
 ## 2.6.1
 
-- **A Zygor scan now updates weapons and armor.** If you scan with Zygor Guides, a weapon or a piece of armor (a trinket, say) kept the price from Auctionator's last scan, even when Zygor's scan, made later, had it at a very different price, because Zygor's scan was not used for weapons and armor at all. It is now. Zygor does not save an item level or random suffix, so what it gives for a weapon or armor is its lowest price over all its versions, which is the price Auctionator keeps for the item itself. The price of one version of a piece of gear (item level 168 and up, which Auctionator gives a key of its own) is still only updated by Auctionator's own scans. A Zygor scan you already have is copied again, once, with its weapons and armor, the next time you log in or open the window.
+- **A Zygor scan now updates weapons and armor.** If you scan with Zygor Guides, a weapon or a piece of armor (a trinket, say) kept the price from Auctionator's last scan, even when Zygor's scan, made later, had it at a very different price, because Zygor's scan was not used for weapons and armor at all. It is now. Zygor does not save an item level or random suffix, so what it gives for a weapon or armor is its lowest price over all its versions, which is the price Auctionator keeps for the item itself. The price of one version of a piece of gear (item level 168 and up, which Auctionator gives a key of its own) is still only updated by Auctionator's scans, or by Auctionator To Go's own scan. A Zygor scan you already have is copied again, once, with its weapons and armor, the next time you log in or open the window.
 
 ## 2.6.0
 

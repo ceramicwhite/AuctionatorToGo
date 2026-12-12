@@ -103,7 +103,7 @@ If you also run Zygor Guides (Forever), Auctionator To Go reads the Auction Hous
 - Zygor's prices join the same history. Where both have a day, the lowest price, the highest price and the larger count win. Items only Zygor has seen appear too.
 - Zygor keeps one snapshot and no history, so each new scan is copied into the addon's own saved data, and the history builds up one day at a time.
 - **At lowest** and **On AH** take their counts from Zygor's scan.
-- **Weapons and armor have one price.** Zygor does not save the item level or random suffix that tell two of them apart, so what it gives for one is its lowest price over all its versions. That is the price Auctionator keeps for the item itself; the prices of single versions are only updated by Auctionator's own scans.
+- **Weapons and armor have one price.** Zygor does not save the item level or random suffix that tell two of them apart, so what it gives for one is its lowest price over all its versions. That is the price Auctionator keeps for the item itself; the prices of single versions are only updated by Auctionator's scans, or by Auctionator To Go's own scan.
 - Turn it off in Options, or erase the copy with `/atg reset zygor confirm`. Zygor's own data is only read, never written.
 
 ### Comfortable to use
