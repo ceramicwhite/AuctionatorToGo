@@ -7,7 +7,11 @@ local ADDON, A = ...
 --     lowest price of the day recorded before it, and its thin line runs from the day's lowest to its highest price (out to the open,
 --     when that is beyond them). The body is green when the price rose from the day before, red when it fell, and grey when it did not move.
 --   * "line": the daily lowest price as a gold line, with the day's low-to-high as a shaded band.
--- `Graph.Layout` is pure geometry (unit tested); `Graph.New` draws it with pooled lines and textures and handles hover and a click.
+-- The price scale is fitted to the prices the chart is drawn from (the days' lowest prices), not to the highest high there is: a few
+-- very high or very low prices are cut off at the edge of the chart (the candle or the point says so) so that the usual ones stay readable.
+-- The chart zooms in time (the + and - buttons, the mouse wheel over it) and pans (drag it), and the price scale is fitted again to the
+-- days that are in view.
+-- `Graph.Layout` is pure geometry (unit tested); `Graph.New` draws it with pooled lines and textures and handles hover, a click, zoom and drag.
 local Theme = A.UI.Theme
 local C = Theme.color
 local Graph = {}
@@ -16,7 +20,13 @@ A.UI.Graph = Graph
 Graph.PAD = 6               -- horizontal inset inside the plot
 Graph.BAR_FRACTION = 0.2    -- the tallest quantity bar fills this share of the plot height
 Graph.CANDLE_MAX = 12       -- the widest a candle's body is, in pixels: half of it fits in PAD, so the first and last candles stay in the plot
-Graph.MARGIN = { left = 58, right = 10, top = 28, bottom = 24 }   -- (the top holds the caption and the style buttons)
+Graph.MARGIN = { left = 58, right = 10, top = 28, bottom = 24 }   -- (the top holds the caption and the buttons)
+Graph.ZOOM_STEP = 1.5       -- what a notch of the wheel or a press of + or - zooms by
+Graph.MIN_DAYS = 3          -- the fewest days the chart can be zoomed in to
+Graph.DRAG_PIXELS = 4       -- how far a press has to move before it is a drag and not a click
+Graph.FENCE_IQR = 1.5       -- the usual prices: the middle half of them, and this much of their width again on each side...
+Graph.FENCE_FLOOR = 0.5     -- ...and at least this share of the upper quarter's price (a price that hardly moves still has room)
+Graph.FENCE_MIN_DAYS = 5    -- with fewer days than this in view there is no telling what is usual: nothing is cut off (zoom in to see an odd one)
 
 local floor, max, min = math.floor, math.max, math.min
 
@@ -38,13 +48,121 @@ local function trendOf(open, close)
 end
 
 -- ---------------------------------------------------------------------------
+-- Scale, zoom and pan (pure)
+-- ---------------------------------------------------------------------------
+-- The value a share q (0..1) of the way up a sorted list, between the two neighbours when it falls between them.
+local function quantile(sorted, q)
+  local pos = (#sorted - 1) * q + 1
+  local at = floor(pos)
+  local a, b = sorted[at], sorted[min(at + 1, #sorted)]
+  return a + (b - a) * (pos - at)
+end
+
+-- The lowest and highest price that count as usual among `values`: the middle half of them, stretched by FENCE_IQR times its width
+-- (or FENCE_FLOOR of the upper quarter's price, when that is more) on each side. A price outside them is an odd one out, which the
+-- chart cuts off at its edge instead of stretching itself to hold. At least one value is always inside.
+function Graph.Fences(values)
+  local sorted = {}
+  for i, v in ipairs(values) do sorted[i] = v end
+  if #sorted == 0 then return 0, 0 end
+  table.sort(sorted)
+  local q1, q3 = quantile(sorted, 0.25), quantile(sorted, 0.75)
+  local reach = max(Graph.FENCE_IQR * (q3 - q1), Graph.FENCE_FLOOR * q3)
+  return max(0, q1 - reach), q3 + reach
+end
+
+-- Prices for the chart's grid: whole coppers, 1, 2 or 5 times a power of ten apart, inside lo..hi, about `want` of them (never more than
+-- want + 1, and at least two when there is room for two).
+function Graph.NiceTicks(lo, hi, want)
+  local span = hi - lo
+  if not (span > 0) then return { lo } end
+  local raw = span / max(1, want or 4)
+  local step = 1
+  if raw > 1 then
+    local magnitude = 1
+    while magnitude * 10 <= raw do magnitude = magnitude * 10 end
+    for _, k in ipairs({ 1, 2, 5, 10 }) do
+      step = k * magnitude
+      if step >= raw then break end
+    end
+  end
+  local ticks = {}
+  local v = math.ceil(lo / step - 1e-9) * step
+  while v <= hi + 1e-9 do
+    ticks[#ticks + 1] = v
+    v = v + step
+  end
+  if #ticks < 2 then ticks = { lo, hi } end
+  return ticks
+end
+
+-- The days the range buttons show: { first, last } (the days from the day `range` ago to today; all there are for 0). nil with no days.
+function Graph.BaseWindow(days, opts)
+  if type(days) ~= "table" or #days == 0 then return nil end
+  opts = opts or {}
+  local range = opts.range or 0
+  if range > 0 then
+    local last = opts.today or days[#days].day
+    return { first = last - range + 1, last = last }
+  end
+  return { first = days[1].day, last = days[#days].day }
+end
+
+-- The days the chart can show at all: from the first day there is a price for to today (or the last price, if that is later).
+function Graph.Bounds(days, opts)
+  if type(days) ~= "table" or #days == 0 then return nil end
+  opts = opts or {}
+  return { first = days[1].day, last = max(opts.today or 0, days[#days].day) }
+end
+
+-- A window of `len` days starting at `first`, moved to lie inside bounds (it is the bounds, when it is as long as them or longer).
+local function fit(first, len, bounds)
+  if len >= bounds.last - bounds.first + 1 then return { first = bounds.first, last = bounds.last } end
+  first = max(bounds.first, min(first, bounds.last - len + 1))
+  return { first = first, last = first + len - 1 }
+end
+
+-- A window held inside the bounds (the same length, moved; the bounds themselves when it is as long as they are).
+function Graph.Fit(win, bounds)
+  return fit(win.first, win.last - win.first + 1, bounds)
+end
+
+-- The window after a zoom by `factor` (over 1 zooms in, under 1 out; Graph.ZOOM_STEP is one notch), keeping the day at `anchor` (0 the
+-- window's left edge, 1 its right) where it is on the screen. Whole days, never fewer than MIN_DAYS or more than the bounds; the same
+-- window when it cannot change.
+function Graph.Zoom(win, bounds, factor, anchor)
+  local len = win.last - win.first + 1
+  local room = bounds.last - bounds.first + 1
+  local newLen
+  if factor > 1 then
+    newLen = max(Graph.MIN_DAYS, min(len - 1, floor(len / factor + 0.5)))
+    if len > room then newLen = min(newLen, room) end
+  else
+    newLen = min(room, max(len + 1, floor(len * (1 / factor) + 0.5)))
+    if len >= room then return win end
+  end
+  if (factor > 1 and newLen >= len) or (factor <= 1 and newLen <= len) then return win end
+  anchor = max(0, min(1, anchor or 0.5))
+  local at = win.first + anchor * (len - 1)
+  return fit(floor(at - anchor * (newLen - 1) + 0.5), newLen, bounds)
+end
+
+-- The window moved `days` along (negative: earlier), held inside the bounds.
+function Graph.Pan(win, bounds, days)
+  return fit(win.first + days, win.last - win.first + 1, bounds)
+end
+
+-- ---------------------------------------------------------------------------
 -- Geometry
 -- ---------------------------------------------------------------------------
 -- days: ascending { {day, low, high, qty} }. opts: { range = 7|21|90|0 (all), today = day, style = "candles" | "line" (the default),
+-- window = { first, last } (the days to show, instead of the range's: what a zoom or a drag has made of it),
 -- markers = { {day, kind, text} }, dayToTime = function(day), alerts = { below = price, above = price } }.
--- Returns nil when nothing falls in the window. Coordinates are plot-local with the
--- origin at the bottom left. Every point says what its candle is (open, close, trend...) in either style; only the "candles" style
--- is scaled to show every candle whole.
+-- Returns nil when nothing falls in the range's window; a window that was asked for and holds no prices is a chart with its dates and no
+-- points (`empty`). Coordinates are plot-local with the origin at the bottom left. Every point says what its candle is (open, close,
+-- trend...) in either style; only the "candles" style is scaled to show every candle whole.
+-- The prices are scaled to the days' lowest prices (and where a candle opened), plus any high that is not an odd one out: see Graph.Fences.
+-- What is beyond the top or the bottom is drawn up to the edge and no further, and the point says it (`clipTop`, `clipBottom`).
 function Graph.Layout(days, opts, W, H)
   if type(days) ~= "table" or #days == 0 then return nil end
   opts = opts or {}
@@ -52,19 +170,22 @@ function Graph.Layout(days, opts, W, H)
   local range = opts.range or 0
 
   local candles = opts.style == "candles"
+  local window = opts.window
   local selected, before, firstDay, lastDay = {}, {}, nil, nil     -- before[i]: the lowest price of the day recorded before selected[i]
-  if range > 0 then
+  if window then
+    firstDay, lastDay = window.first, window.last
+  elseif range > 0 then
     lastDay = opts.today or days[#days].day
     firstDay = lastDay - range + 1
   end
   for i, d in ipairs(days) do
-    if range == 0 or (d.day >= firstDay and d.day <= lastDay) then
+    if not firstDay or (d.day >= firstDay and d.day <= lastDay) then
       selected[#selected + 1] = d
       before[#selected] = days[i - 1] and days[i - 1].low or nil
     end
   end
-  if #selected == 0 then return nil end
-  if range == 0 then firstDay, lastDay = days[1].day, days[#days].day end
+  if #selected == 0 and not window then return nil end
+  if not firstDay then firstDay, lastDay = days[1].day, days[#days].day end
 
   local pad = Graph.PAD
   local function xOf(day)
@@ -72,26 +193,35 @@ function Graph.Layout(days, opts, W, H)
     return pad + (day - firstDay) / (lastDay - firstDay) * (W - 2 * pad)
   end
 
-  local lo, hi, maxQty
+  local values, maxQty = {}, nil
   for i, d in ipairs(selected) do
-    local bottom, top = d.low, d.high or d.low
-    if candles then                    -- (a candle's line reaches out to its open)
-      local open = before[i] or d.low
-      bottom, top = min(bottom, open), max(top, open, d.low)
-    end
-    if not lo or bottom < lo then lo = bottom end
-    if not hi or top > hi then hi = top end
+    values[#values + 1] = d.low
+    if candles then values[#values + 1] = before[i] or d.low end        -- (a candle starts where the day before closed)
     if d.qty and (not maxQty or d.qty > maxQty) then maxQty = d.qty end
+  end
+  local fenceLow, fenceHigh = 0, math.huge
+  if #selected >= Graph.FENCE_MIN_DAYS then fenceLow, fenceHigh = Graph.Fences(values) end
+  local lo, hi
+  for _, v in ipairs(values) do
+    if v >= fenceLow and v <= fenceHigh then
+      if not lo or v < lo then lo = v end
+      if not hi or v > hi then hi = v end
+    end
+  end
+  lo, hi = lo or 0, hi or 0
+  for _, d in ipairs(selected) do                                         -- (a high stretches the chart only when it is a usual one)
+    local top = d.high or d.low
+    if top <= fenceHigh and top > hi then hi = top end
   end
   local span = hi - lo
   local margin = span == 0 and max(1, hi * 0.1) or span * 0.08
   local yMin, yMax = max(0, lo - margin), hi + margin
   if yMax <= yMin then yMax = yMin + 1 end
-  local function yOf(v) return (v - yMin) / (yMax - yMin) * H end
+  local function yOf(v) return max(0, min(H, (v - yMin) / (yMax - yMin) * H)) end
 
   local layout = {
     firstDay = firstDay, lastDay = lastDay, yMin = yMin, yMax = yMax, points = {}, yTicks = {}, xTicks = {}, markers = {}, W = W, H = H,
-    style = candles and "candles" or "line",
+    style = candles and "candles" or "line", empty = (#selected == 0) or nil,
   }
   -- A candle is as wide as most of the room between two days, up to a largest; always a whole number of pixels, and with a pixel
   -- between it and the next when the days are at least two apart.
@@ -103,8 +233,10 @@ function Graph.Layout(days, opts, W, H)
     local x = xOf(d.day)
     local open, close = prev or d.low, d.low
     local wickLow, wickHigh = min(open, close, d.low), max(open, close, high)
+    local bodyTop, bodyBottom = candles and max(open, close) or d.low, candles and min(open, close) or d.low
     layout.points[i] = {
       x = x, day = d.day, low = d.low, high = high, qty = qty,
+      clipTop = bodyTop > yMax or nil, clipBottom = bodyBottom < yMin or nil,
       yLow = yOf(d.low), yHigh = yOf(high),
       yQty = (qty and maxQty and maxQty > 0) and (qty / maxQty * Graph.BAR_FRACTION * H) or 0,
       open = open, close = close, prev = prev, trend = trendOf(open, close),
@@ -118,9 +250,10 @@ function Graph.Layout(days, opts, W, H)
   local slots = lastDay - firstDay + 1
   layout.barWidth = max(2, min(24, (W - 2 * pad) / slots * 0.7))
 
-  for i = 0, 3 do
-    local value = yMin + (yMax - yMin) * i / 3
-    layout.yTicks[#layout.yTicks + 1] = { y = H * i / 3, value = value, label = money(value) }
+  if #selected > 0 then
+    for _, value in ipairs(Graph.NiceTicks(yMin, yMax, 4)) do
+      layout.yTicks[#layout.yTicks + 1] = { y = (value - yMin) / (yMax - yMin) * H, value = value, label = money(value) }
+    end
   end
 
   local dayToTime = opts.dayToTime or (A.Adapter and A.Adapter.DayToTime)
@@ -209,6 +342,12 @@ local function pool(owner, kind, create)
   return items
 end
 
+-- A rectangle's bottom edge and height for the heights from `bottom` up to `top`: at least a pixel tall and inside the plot (0..H).
+local function vspan(bottom, top, H)
+  local h = max(1, top - bottom)
+  return max(0, min(bottom, H - h)), h
+end
+
 local function setColor(region, c, alpha)
   region:SetColorTexture(c[1], c[2], c[3], alpha or c[4] or 1)
 end
@@ -218,7 +357,11 @@ function Graph.ValidStyle(style)
   return style == "line" and "line" or "candles"
 end
 
-local CAPTION = { candles = "Each candle is one day", line = "Lowest price each day" }
+Graph.ZOOM_HINT = "Scroll to zoom, drag to move along the days."
+local CAPTION = { candles = "One candle a day", line = "Lowest price a day" }
+local CAPTION_MIN = 70         -- a caption in less room than this is left out, rather than cut to half a word
+-- what the strip's buttons take from the right, from the margin to the caption: Line, Candles, - and + and the gaps between them
+local STRIP_W = 44 + 3 + 58 + 8 + 20 + 3 + 20 + 6
 
 function Graph.New(parent)
   local g = { }
@@ -261,6 +404,7 @@ function Graph.New(parent)
   g.segments = pool(plot, "line", line("ARTWORK"))
   g.alertLines = pool(plot, "line", line("OVERLAY"))
   g.dots = pool(plot, "rect", rect("OVERLAY"))
+  g.caps = pool(plot, "rect", rect("OVERLAY"))
   g.labels = pool(plot, "label", label)
 
   g.cross = plot:CreateTexture(nil, "OVERLAY")
@@ -288,8 +432,25 @@ function Graph.New(parent)
     g.styleButtons[style] = b
     previous = b
   end
+  -- Zoom: + and - to the left of the style buttons (the wheel over the chart does the same, around the day under the cursor).
+  g.zoomButtons = {}
+  local function zoomButton(key, text, tip, factor)
+    local b = A.UI.Widgets.Button(frame, text, function() g:ZoomBy(factor, 0.5) end, { width = 20, height = 18 })
+    b:HookScript("OnEnter", function(self)
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      GameTooltip:AddLine(tip, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    b:HookScript("OnLeave", function() GameTooltip:Hide() end)
+    g.zoomButtons[key] = b
+    return b
+  end
+  local zoomOut = zoomButton("zoomOut", "-", "Zoom out: more days. The mouse wheel over the chart does the same.", 1 / Graph.ZOOM_STEP)
+  zoomOut:SetPoint("RIGHT", previous, "LEFT", -8, 0)
+  local zoomIn = zoomButton("zoomIn", "+", "Zoom in: fewer days, and the prices are fitted to them. The mouse wheel over the chart does the same; drag the chart to move along the days.", Graph.ZOOM_STEP)
+  zoomIn:SetPoint("RIGHT", zoomOut, "LEFT", -3, 0)
   g.caption:SetPoint("LEFT", frame, "TOPLEFT", m.left, -13)
-  g.caption:SetPoint("RIGHT", g.styleButtons.candles, "LEFT", -6, 0)
+  g.caption:SetPoint("RIGHT", zoomIn, "LEFT", -6, 0)
   g.caption:SetWordWrap(false)
 
   -- Takes a style (one that is not a style is candles), shows which it is on the buttons and the caption. Draws nothing.
@@ -301,7 +462,8 @@ function Graph.New(parent)
   g:ApplyStyle(g.style)
 
   -- -------------------------------------------------------------------------
-  -- opts.style: "candles" or "line"; left out, it is as it was.
+  -- opts.style: "candles" or "line"; left out, it is as it was. The player's zoom (g.zoom) is kept across a new series for the same
+  -- item (the view calls ResetZoom when it is another item, version or range).
   function g:SetSeries(series, opts)
     self.days = series and series.days or nil
     self.opts = opts or {}
@@ -309,22 +471,75 @@ function Graph.New(parent)
     self:Redraw()
   end
 
+  -- The days the chart shows now: { first, last }. The player's zoom, held inside the days there are, or else the range's own window.
+  function g:Window()
+    local bounds = Graph.Bounds(self.days, self.opts)
+    if not bounds then return nil end
+    if self.zoom then return Graph.Fit(self.zoom, bounds) end
+    return Graph.BaseWindow(self.days, self.opts)
+  end
+
+  function g:ResetZoom() self.zoom = nil end
+
+  -- Shows these days (a window the player chose) and redraws; nil goes back to the range's own.
+  function g:SetWindow(win)
+    self.zoom = win and { first = win.first, last = win.last } or nil
+    self:Redraw()
+  end
+
+  -- Zooms by `factor` (Graph.ZOOM_STEP in, 1 / Graph.ZOOM_STEP out) keeping the day at `anchor` (0 = the left edge, 1 = the right) in
+  -- its place. Returns whether the window changed.
+  function g:ZoomBy(factor, anchor)
+    local win, bounds = self:Window(), Graph.Bounds(self.days, self.opts)
+    if not (win and bounds) then return false end
+    local new = Graph.Zoom(win, bounds, factor, anchor)
+    if new.first == win.first and new.last == win.last then return false end
+    self:SetWindow(new)
+    return true
+  end
+
+  -- Moves along the days (negative: earlier), stopping at the first day there is and at today. Returns whether the window changed.
+  function g:PanBy(days)
+    local win, bounds = self:Window(), Graph.Bounds(self.days, self.opts)
+    if not (win and bounds) then return false end
+    local new = Graph.Pan(win, bounds, days)
+    if new.first == win.first then return false end
+    self:SetWindow(new)
+    return true
+  end
+
+  -- + can go on while the window is over the fewest days, and - while there are days beyond it.
+  function g:UpdateZoomButtons()
+    local win, bounds = self:Window(), Graph.Bounds(self.days, self.opts)
+    local len = win and (win.last - win.first + 1)
+    self.zoomButtons.zoomIn:SetEnabled(len ~= nil and len > Graph.MIN_DAYS)
+    self.zoomButtons.zoomOut:SetEnabled(len ~= nil and len < bounds.last - bounds.first + 1)
+  end
+
   -- W, H: the plot's size. The resize handler passes it from the event's own numbers,
   -- because child frames may not have been re-laid-out yet when it fires.
   function g:Redraw(W, H)
     W, H = W or plot:GetWidth(), H or plot:GetHeight()
-    for _, p in ipairs({ self.grid, self.bars, self.bands, self.wicks, self.bodies, self.markerLines, self.markerDiamonds, self.segments, self.alertLines, self.dots, self.labels }) do
+    for _, p in ipairs({ self.grid, self.bars, self.bands, self.wicks, self.bodies, self.markerLines, self.markerDiamonds, self.segments, self.alertLines, self.dots, self.caps, self.labels }) do
       p.reset()
     end
     self.cross:Hide(); self.hit:Hide()
     self.hoverIndex = nil
-    local layout = Graph.Layout(self.days, setmetatable({ style = self.style }, { __index = self.opts }), W, H)
+    local layout = Graph.Layout(self.days, setmetatable({ style = self.style, window = self.zoom and self:Window() or nil }, { __index = self.opts }), W, H)
     self.layout = layout
+    Graph.last = self
+    self:UpdateZoomButtons()
     if not layout then
+      self.empty:SetText("No price history recorded for this item yet.")
       self.empty:Show()
       return
     end
-    self.empty:Hide()
+    if layout.empty then
+      self.empty:SetText("No prices were recorded on these days.")
+      self.empty:Show()
+    else
+      self.empty:Hide()
+    end
 
     for _, tick in ipairs(layout.yTicks) do
       local l = self.grid.next()
@@ -365,19 +580,31 @@ function Graph.New(parent)
         local wick = self.wicks.next()
         setColor(wick, colour, 0.9)
         wick:ClearAllPoints()
-        wick:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.wickLeft, p.yWickLow)
-        wick:SetSize(1, max(1, p.yWickHigh - p.yWickLow))
+        local wickY, wickH = vspan(p.yWickLow, p.yWickHigh, H)
+        wick:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.wickLeft, wickY)
+        wick:SetSize(1, wickH)
         local body = self.bodies.next()
         setColor(body, colour)
         body:ClearAllPoints()
-        body:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.bodyLeft, p.yBodyLow)
-        body:SetSize(layout.candleWidth, max(1, p.yBodyHigh - p.yBodyLow))
+        local bodyY, bodyH = vspan(p.yBodyLow, p.yBodyHigh, H)
+        body:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.bodyLeft, bodyY)
+        body:SetSize(layout.candleWidth, bodyH)
       elseif p.yHigh - p.yLow >= 1 then
         local band = self.bands.next()
         setColor(band, C.graphBand)
         band:ClearAllPoints()
         band:SetPoint("BOTTOMLEFT", plot, "BOTTOMLEFT", p.x - bw / 2, p.yLow)
         band:SetSize(bw, p.yHigh - p.yLow)
+      end
+      -- a price beyond the top or the bottom of the chart: a short bar across the edge where it was cut off
+      for _, edge in ipairs({ { p.clipTop, "TOPLEFT", 0 }, { p.clipBottom, "BOTTOMLEFT", 0 } }) do
+        if edge[1] then
+          local cap = self.caps.next()
+          setColor(cap, candles and C[p.trend] or C.graphLine, 1)
+          cap:ClearAllPoints()
+          cap:SetPoint(edge[2], plot, edge[2], max(0, floor(candles and p.wickLeft or p.x) - 3), edge[3])
+          cap:SetSize(7, 2)
+        end
       end
     end
 
@@ -466,6 +693,7 @@ function Graph.New(parent)
       end
     end
     if self.onClick and self.clickHint then GameTooltip:AddLine(self.clickHint, C.dim[1], C.dim[2], C.dim[3]) end
+    GameTooltip:AddLine(Graph.ZOOM_HINT, C.dim[1], C.dim[2], C.dim[3])
     GameTooltip:Show()
   end
 
@@ -489,21 +717,87 @@ function Graph.New(parent)
     return y / scale - plot:GetBottom()
   end
 
+  -- Dragging the chart moves it along the days (the days under the cursor stay under it); a press that moves less than DRAG_PIXELS is
+  -- a click. Released outside the chart, the drag still ends (the next frame sees the button up).
+  local function endPress()
+    g.press = nil
+    if not plot:IsMouseOver() then plot:SetScript("OnUpdate", nil) end
+  end
+
+  function g:Tick()
+    local press = self.press
+    if not press then
+      self:HoverAt(cursorX())
+      return
+    end
+    if not IsMouseButtonDown("LeftButton") then
+      endPress()
+      return
+    end
+    local dx = cursorX() - press.x
+    if not press.moved then
+      if math.abs(dx) < Graph.DRAG_PIXELS then return end
+      press.moved = true
+      self:ClearHover()
+    end
+    local len = press.win.last - press.win.first + 1
+    local bounds = Graph.Bounds(self.days, self.opts)
+    if len < 2 or not bounds or not self.layout then return end
+    local pitch = (self.layout.W - 2 * Graph.PAD) / (len - 1)
+    local moved = Graph.Pan(press.win, bounds, -floor(dx / pitch + 0.5))
+    local now = self:Window()
+    if now and moved.first ~= now.first then self:SetWindow(moved) end
+  end
+
+  plot:SetScript("OnMouseDown", function(_, button)
+    if button ~= "LeftButton" or not g.layout then return end
+    g.press = { x = cursorX(), win = g:Window(), moved = false }
+    plot:SetScript("OnUpdate", function() g:Tick() end)
+  end)
+
+  -- A click on the chart (not a drag) reports the price at the height clicked.
   plot:SetScript("OnMouseUp", function(_, button)
-    if button ~= "LeftButton" or not g.onClick or not g.layout then return end
+    local press = g.press
+    if button == "LeftButton" then g.press = nil end
+    if button ~= "LeftButton" or (press and press.moved) or not g.onClick or not g.layout then return end
     local price = Graph.PriceAt(g.layout, cursorY())
     if price then g.onClick(price) end
   end)
 
+  plot:EnableMouseWheel(true)
+  plot:SetScript("OnMouseWheel", function(_, delta)
+    if not g.layout or not delta or delta == 0 then return end
+    local anchor = (cursorX() - Graph.PAD) / max(1, g.layout.W - 2 * Graph.PAD)
+    g:ZoomBy(delta > 0 and Graph.ZOOM_STEP or 1 / Graph.ZOOM_STEP, anchor)
+  end)
+
   plot:SetScript("OnEnter", function()
-    plot:SetScript("OnUpdate", function() g:HoverAt(cursorX()) end)
+    plot:SetScript("OnUpdate", function() g:Tick() end)
   end)
   plot:SetScript("OnLeave", function()
-    plot:SetScript("OnUpdate", nil)
+    if not g.press then plot:SetScript("OnUpdate", nil) end
     g:ClearHover()
   end)
   frame:SetScript("OnSizeChanged", function(_, width, height)
+    g.caption:SetShown(width - m.left - m.right - STRIP_W >= CAPTION_MIN)
     g:Redraw(width - m.left - m.right, height - m.top - m.bottom)
   end)
   return g
+end
+
+-- The line for /atg debug about the chart drawn last: what it shows, whether the player zoomed it, and what it cut off.
+function Graph.DebugLines()
+  local g = Graph.last
+  if not g then return { "Price chart: not drawn yet" } end
+  local L = g.layout
+  if not L then return { "Price chart: nothing to draw (no prices recorded in the range)" } end
+  local days = L.lastDay - L.firstDay + 1
+  local line = string.format("Price chart: %s, %d days in view (%d to %d), %s", L.style, days, L.firstDay, L.lastDay,
+    g.zoom and "zoomed" or "not zoomed")
+  if L.empty then return { line .. ", no prices on these days" } end
+  local cut = 0
+  for _, p in ipairs(L.points) do if p.clipTop or p.clipBottom then cut = cut + 1 end end
+  line = string.format("%s, %d points, prices %s to %s", line, #L.points, money(L.yMin), money(L.yMax))
+  if cut > 0 then line = line .. string.format(", %d cut off at the edge", cut) end
+  return { line }
 end

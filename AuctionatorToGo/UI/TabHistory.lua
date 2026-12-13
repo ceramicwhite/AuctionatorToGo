@@ -2,7 +2,8 @@ local ADDON, A = ...
 
 -- "Price History" tab: the chart, range buttons, and a day-by-day table. The chart is candles or a line (the player's choice, saved as
 -- the chartStyle setting and shared by every view of the chart). It shows the item's price alerts as lines, and a click on it opens
--- the alert window (UI/AlertEditor.lua) with the price clicked.
+-- the alert window (UI/AlertEditor.lua) with the price clicked. The chart zooms (+/-, the wheel) and drags along the days; the zoom is
+-- the chart's own and starts over for another item, version or range.
 local Theme = A.UI.Theme
 local W = A.UI.Widgets
 local Table = A.UI.Table
@@ -81,6 +82,7 @@ function TabHistory.Build(parent)
     local b = W.Button(view.rangeRow, def[2], function()
       view.range = def[1]
       A.Set("historyRange", def[1])
+      view.graph:ResetZoom()          -- (a range button, the active one too, puts the chart back to the days it names)
       TabHistory.Update(view, view.itemID)
     end, { width = RANGE_W, height = 22 })
     if previous then b:SetPoint("LEFT", previous, "RIGHT", RANGE_GAP, 0) else b:SetPoint("LEFT", view.rangeRow, "LEFT", 0, 0) end
@@ -188,6 +190,12 @@ function TabHistory.Update(view, id, wantKey)
     series = all and all.merged
   end
   local today = Ct.Today()
+  -- a zoom is for the chart of one item, version and range: another one starts from the range's own days (a refresh of the same keeps it)
+  local zoomFor = tostring(id) .. "|" .. tostring(view.variantKey) .. "|" .. view.range
+  if view.zoomFor ~= zoomFor then
+    view.zoomFor = zoomFor
+    view.graph:ResetZoom()
+  end
   view.graph.onClick = (not view.versioned) and view.onAlertClick or nil     -- (a price clicked on a version's chart is not the item's)
   view.graph:SetSeries(series, {
     range = view.range, today = today, markers = markersFor(id), dayToTime = A.Adapter.DayToTime, alerts = alertsFor(id, view.versioned),

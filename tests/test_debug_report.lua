@@ -115,3 +115,32 @@ test("an error an Auction House hook caught is in the report as well as in the p
   A.LogError("Auction House panel", "hook boom")
   H.truthy(report(A):find("Auction House panel: hook boom", 1, true))
 end)
+
+test("the report says what the price chart shows: the days in view, whether it was zoomed, what was cut off", function()
+  local Stub = require("ui_stub")
+  local A, env = Boot.boot()
+  H.truthy(report(A):find("Price chart: not drawn yet", 1, true), "before any chart")
+  local win = Boot.open(A, env)
+  A.Controller.Select(12359)
+  env.C_Timer.flush()
+  Stub.settle(env)
+  local text = report(A)
+  local line = text:match("Price chart: [^\n]*")
+  H.truthy(line, "a chart line")
+  H.truthy(line:find("candles", 1, true), line)
+  H.truthy(line:find("5 points", 1, true) or line:find("5 candles", 1, true), line)
+  H.truthy(line:find("not zoomed", 1, true), line)
+  local g = win.itemView.history.graph
+  g.zoomButtons.zoomIn:Click()
+  line = report(A):match("Price chart: [^\n]*")
+  H.truthy(line:find("zoomed", 1, true) and not line:find("not zoomed", 1, true), line)
+  local days = {}
+  for i, low in ipairs({ 5, 6, 5, 9, 8, 7, 5, 6, 35, 5 }) do days[i] = { day = 1000 + i, low = low, high = low } end
+  g:ResetZoom()
+  g:SetSeries({ days = days }, { range = 0, style = "candles" })
+  H.truthy(report(A):match("Price chart: [^\n]*"):find("cut off", 1, true), "what was cut off is counted")
+  days = { { day = 1001, low = 5, high = 5 }, { day = 1002, low = 6, high = 6 }, { day = 1050, low = 7, high = 7 } }
+  g:SetSeries({ days = days }, { range = 0, style = "candles" })
+  g:SetWindow({ first = 1010, last = 1020 })
+  H.truthy(report(A):match("Price chart: [^\n]*"):find("no prices", 1, true))
+end)

@@ -40,7 +40,7 @@ Every deal shows the profit on each, the margin, how many are at that price, the
 
 ### Candlestick price history
 
-The price history graph is a candle for each day, with the quantity on offer in bars under it. The body runs from the day before's lowest price to the day's own: **green** when the price rose, **red** when it fell, grey when it did not move. The thin line runs from the day's lowest price to its highest. Pick 7 days, 21 days, 90 days or everything, and hover for exact numbers. Your own sales, purchases and postings appear as markers. Prefer a plain line? The **Line** button above the graph switches to it.
+The price history graph is a candle for each day, with the quantity on offer in bars under it. The body runs from the day before's lowest price to the day's own: **green** when the price rose, **red** when it fell, grey when it did not move. The thin line runs from the day's lowest price to its highest. Pick 7 days, 21 days, 90 days or everything, zoom with the **+** and **-** buttons or the mouse wheel and drag the graph to move along the days, and hover for exact numbers. The price scale fits the days in view, so a cheap item's candles are readable even when one day was priced far above the rest. Your own sales, purchases and postings appear as markers. Prefer a plain line? The **Line** button above the graph switches to it.
 
 ![An item's details: lowest price now, average, 7-day change, range, how many are listed, vendor price, and the candlestick price history with a row for each day below it.](https://raw.githubusercontent.com/ceramicwhite/AuctionHouseToGo/master/docs/screenshots/candles.png)
 

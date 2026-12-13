@@ -602,6 +602,11 @@ test("the chart in the panel is candles, with its style buttons and caption insi
   H.falsy(Stub.overlaps(g.styleButtons.candles, g.styleButtons.line))
   H.truthy(Stub.within(g.caption, p))
   H.falsy(Stub.overlaps(g.caption, g.styleButtons.candles))
+  for name, b in pairs(g.zoomButtons) do
+    H.truthy(Stub.within(b, p), name .. " is inside the panel")
+    H.falsy(Stub.overlaps(b, g.plot) or Stub.overlaps(b, g.caption) or Stub.overlaps(b, g.styleButtons.candles), name .. " is clear of the rest")
+  end
+  H.truthy(g.caption:IsShown() and g.caption:GetWidth() >= 70, "the caption has room at the panel's usual width: " .. g.caption:GetWidth())
   H.falsy(Stub.overlaps(g.styleButtons.candles, s.view().history.rangeRow), "nor over the range buttons")
   H.truthy(g.plot:GetWidth() > 150 and g.plot:GetHeight() >= 60, "a plot worth drawing in")
   g.styleButtons.line:Click()
@@ -776,6 +781,12 @@ test("at its smallest everything in it still fits and nothing overlaps", functio
   H.falsy(Stub.overlaps(g.styleButtons.candles, g.styleButtons.line))
   H.truthy(Stub.within(g.caption, p))
   H.falsy(Stub.overlaps(g.caption, g.styleButtons.candles))
+  for name, b in pairs(g.zoomButtons) do
+    H.truthy(Stub.within(b, p), name .. " is inside")
+    H.falsy(Stub.overlaps(b, g.plot) or Stub.overlaps(b, g.caption) or Stub.overlaps(b, g.styleButtons.candles), name .. " is clear of the rest")
+  end
+  H.falsy(g.caption:IsShown(), "the caption is left out when it would be cut to half a word (it has " .. g.caption:GetWidth() .. " pixels)")
+  H.truthy(g.zoomButtons.zoomIn:IsShown() and g.zoomButtons.zoomOut:IsShown(), "the zoom buttons stay")
   for _, b in ipairs({ v.backButton, v.linkButton, v.watchButton, v.alertButton }) do H.truthy(Stub.within(b, p)) end
   H.falsy(Stub.overlaps(v.alertButton, v.name), "the item's name is not under the buttons")
   H.truthy(g.plot:GetWidth() > 150 and g.plot:GetHeight() >= 60, "a plot worth drawing in")

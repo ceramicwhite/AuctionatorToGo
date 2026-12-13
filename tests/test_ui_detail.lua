@@ -674,3 +674,247 @@ test("a click on the candle chart still sets a price alert at the price clicked,
   g.onClick(g.layout.yMin + (g.layout.yMax - g.layout.yMin) / 2)
   H.truthy(seen and seen.price, "the editor is asked to open with the price")
 end)
+
+-- ---------------------------------------------------------------------------
+-- Zoom and drag
+-- ---------------------------------------------------------------------------
+-- Thorium Bar with 65 more days behind the five Auctionator has (940..999), each at its own price, so there is something to zoom into.
+local function withLongHistory(A, env, win)
+  A.History.Snapshot(A.Adapter, { [12359] = true }, 1005, 365)
+  local h = A.db.history.items[12359]
+  for d = 940, 999 do
+    h.h[d] = 100000 + (d % 9) * 1000
+    h.a[d] = 50
+  end
+  select(A, env, 12359)
+  local g = win.itemView.history.graph
+  return g, win.itemView.history
+end
+
+local function window(g) local w = g:Window(); return { w.first, w.last } end
+
+-- Where the cursor is, as the chart sees it: x pixels from the left of the plot.
+local function cursorAt(env, g, x, y)
+  env.GetCursorPosition = function() return g.plot:GetLeft() + x, g.plot:GetBottom() + (y or 20) end
+end
+
+test("the chart has + and - buttons to the left of the style buttons, inside it and clear of the plot and the caption, at every size", function()
+  local A, env, win = open()
+  select(A, env, 12359)
+  local iv = win.itemView
+  local g = iv.history.graph
+  H.truthy(g.zoomButtons.zoomIn and g.zoomButtons.zoomOut)
+  H.eq(plain(g.zoomButtons.zoomIn.label:GetText()), "+")
+  H.eq(plain(g.zoomButtons.zoomOut.label:GetText()), "-")
+  for _, size in ipairs({ { 960, 540 }, { 1000, 620 }, { 1400, 900 }, { 1800, 1000 } }) do
+    Stub.resize(env, win, size[1], size[2])
+    local label = size[1] .. "x" .. size[2]
+    for name, b in pairs(g.zoomButtons) do
+      H.truthy(Stub.within(b, g.frame), name .. " inside the chart at " .. label)
+      H.falsy(Stub.overlaps(b, g.plot), name .. " clear of the plot at " .. label)
+      H.falsy(Stub.overlaps(b, g.caption), name .. " clear of the caption at " .. label)
+      for style, sb in pairs(g.styleButtons) do H.falsy(Stub.overlaps(b, sb), name .. " clear of " .. style .. " at " .. label) end
+    end
+    H.falsy(Stub.overlaps(g.zoomButtons.zoomIn, g.zoomButtons.zoomOut))
+    H.truthy(g.zoomButtons.zoomIn:GetRight() <= g.zoomButtons.zoomOut:GetLeft() + 0.5, "+ then -, left to right")
+    H.truthy(g.zoomButtons.zoomOut:GetRight() <= g.styleButtons.candles:GetLeft() + 0.5, "all to the left of the style buttons")
+    H.truthy(g.caption:GetWidth() > 40, "the caption has room at " .. label)
+  end
+end)
+
+test("the + button zooms in, the - button zooms out, and each stops where it cannot go on", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  H.eq(window(g), { 985, 1005 }, "the range's own days to begin with")
+  H.truthy(g.zoomButtons.zoomIn:IsEnabled() and g.zoomButtons.zoomOut:IsEnabled())
+  g.zoomButtons.zoomIn:Click()
+  local first = window(g)
+  H.truthy(first[2] - first[1] < 20, "fewer days")
+  H.eq(g.layout.firstDay, first[1])
+  H.eq(g.layout.lastDay, first[2])
+  local inView = 0
+  for _, d in ipairs(g.days) do if d.day >= first[1] and d.day <= first[2] then inView = inView + 1 end end
+  H.truthy(inView >= 5)
+  H.eq(#g.layout.points, inView, "a candle for each day in the window that has prices")
+  for _ = 1, 20 do g.zoomButtons.zoomIn:Click() end
+  local least = window(g)
+  H.eq(least[2] - least[1] + 1, A.UI.Graph.MIN_DAYS, "the fewest days")
+  H.falsy(g.zoomButtons.zoomIn:IsEnabled(), "+ is spent")
+  H.truthy(g.zoomButtons.zoomOut:IsEnabled())
+  for _ = 1, 40 do g.zoomButtons.zoomOut:Click() end
+  H.eq(window(g), { 940, 1005 }, "all the days there are, up to today")
+  H.falsy(g.zoomButtons.zoomOut:IsEnabled(), "- is spent")
+  H.truthy(g.zoomButtons.zoomIn:IsEnabled())
+  H.eq(#g.layout.points, 65)
+end)
+
+test("the mouse wheel zooms around the day under the cursor", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  local plot = g.plot
+  cursorAt(env, g, A.UI.Graph.PAD)                                  -- the left edge
+  Stub.fire(plot, "OnMouseWheel", 1)
+  local left = window(g)
+  H.eq(left[1], 985, "the day at the cursor stays")
+  H.truthy(left[2] < 1005)
+  g:SetWindow(nil)
+  cursorAt(env, g, g.layout.W - A.UI.Graph.PAD)                    -- the right edge
+  Stub.fire(plot, "OnMouseWheel", 1)
+  local right = window(g)
+  H.eq(right[2], 1005)
+  H.truthy(right[1] > 985)
+  g:SetWindow(nil)
+  cursorAt(env, g, g.layout.W / 2)
+  Stub.fire(plot, "OnMouseWheel", 1)
+  local mid = window(g)
+  H.truthy(mid[1] > 985 and mid[2] < 1005, "both ends come in")
+  Stub.fire(plot, "OnMouseWheel", -1)
+  H.truthy(window(g)[2] - window(g)[1] > mid[2] - mid[1], "wheel down zooms out")
+  H.nothrows(function() Stub.fire(plot, "OnMouseWheel", 0) end)
+end)
+
+test("the price scale is fitted to the days in view, so zooming in on a quiet stretch makes it readable", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  local h = A.db.history.items[12359]
+  for d = 970, 999 do h.h[d] = 200000 + (d % 9) * 1000 end     -- the price doubled for the later half
+  select(A, env, 12363)
+  select(A, env, 12359)
+  g:SetWindow({ first = 940, last = 1005 })
+  local wide = g.layout.yMax - g.layout.yMin
+  H.truthy(g.layout.yMax > 200000 and g.layout.yMin < 110000, "both levels are in the wide view")
+  g:SetWindow({ first = 940, last = 969 })
+  H.truthy(g.layout.yMax - g.layout.yMin < wide / 4, "the prices of the days in view fill the chart: " .. (g.layout.yMax - g.layout.yMin) .. " vs " .. wide)
+  H.truthy(g.layout.yMax < 120000)
+end)
+
+test("dragging the chart moves along the days, stops at the first day and at today, and is not a click", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  local plot = g.plot
+  local clicks = {}
+  g.onClick = function(price) clicks[#clicks + 1] = price end
+  g:SetWindow({ first = 970, last = 989 })                         -- 20 days over the plot's width
+  local pitch = (g.layout.W - 2 * A.UI.Graph.PAD) / 19
+  env.IsMouseButtonDown = function() return true end
+  cursorAt(env, g, 100)
+  Stub.fire(plot, "OnMouseDown", "LeftButton")
+  cursorAt(env, g, 100 + 3 * pitch)                                -- three days to the right: the chart follows, so the days before show
+  Stub.fire(plot, "OnUpdate")
+  H.eq(window(g), { 967, 986 })
+  cursorAt(env, g, 100 - 2 * pitch)
+  Stub.fire(plot, "OnUpdate")
+  H.eq(window(g), { 972, 991 }, "from where it was pressed, not step by step")
+  cursorAt(env, g, 100 + 500 * pitch)
+  Stub.fire(plot, "OnUpdate")
+  H.eq(window(g), { 940, 959 }, "stops at the first day there is")
+  cursorAt(env, g, 100 - 500 * pitch)
+  Stub.fire(plot, "OnUpdate")
+  H.eq(window(g), { 986, 1005 }, "and at today")
+  Stub.fire(plot, "OnMouseUp", "LeftButton")
+  H.eq(#clicks, 0, "a drag does not set a price alert")
+  H.eq(g.press, nil)
+  -- a press that hardly moves is a click
+  cursorAt(env, g, 100, 30)
+  Stub.fire(plot, "OnMouseDown", "LeftButton")
+  cursorAt(env, g, 101, 30)
+  Stub.fire(plot, "OnUpdate")
+  Stub.fire(plot, "OnMouseUp", "LeftButton")
+  H.eq(#clicks, 1, "still a click")
+  H.eq(window(g), { 986, 1005 }, "and the chart stayed where it was")
+end)
+
+test("a drag ends when the button is let go outside the chart, and a right click neither drags nor clicks", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  local plot = g.plot
+  local clicks = 0
+  g.onClick = function() clicks = clicks + 1 end
+  g:SetWindow({ first = 970, last = 989 })
+  env.IsMouseButtonDown = function() return true end
+  cursorAt(env, g, 100)
+  Stub.fire(plot, "OnMouseDown", "LeftButton")
+  H.truthy(g.press)
+  env.IsMouseButtonDown = function() return false end
+  cursorAt(env, g, 160)
+  Stub.fire(plot, "OnUpdate")
+  H.eq(g.press, nil, "the next frame sees the button up")
+  H.eq(window(g), { 970, 989 }, "and the chart did not move after it")
+  Stub.fire(plot, "OnMouseDown", "RightButton")
+  H.eq(g.press, nil)
+  Stub.fire(plot, "OnMouseUp", "RightButton")
+  H.eq(clicks, 0)
+end)
+
+test("a window between two days that have prices is a chart with dates and a note, and dragging can leave it", function()
+  local A, env, win = open()
+  local g = withLongHistory(A, env, win)
+  for d = 960, 975 do A.db.history.items[12359].h[d], A.db.history.items[12359].a[d] = nil, nil end
+  select(A, env, 12363)
+  select(A, env, 12359)
+  g:SetWindow({ first = 962, last = 968 })
+  H.truthy(g.layout and g.layout.empty, "a chart, with nothing in it")
+  H.truthy(g.empty:IsShown())
+  H.truthy(plain(g.empty:GetText()):find("these days", 1, true), plain(g.empty:GetText()))
+  H.truthy(#g.layout.xTicks >= 2)
+  H.truthy(g.zoomButtons.zoomOut:IsEnabled(), "and it can be zoomed out of")
+  g:PanBy(20)
+  H.falsy(g.empty:IsShown(), "days with prices again")
+  H.truthy(plain(g.empty:GetText()) ~= "")
+end)
+
+test("another item, another version or a range button puts the chart back to the range's days, and a refresh keeps the zoom", function()
+  local A, env, win = open()
+  local g, h = withLongHistory(A, env, win)
+  g.zoomButtons.zoomIn:Click()
+  local zoomed = window(g)
+  A.Bus.Fire("DATA_RELOADED")
+  env.C_Timer.flush()
+  Stub.settle(env)
+  H.eq(window(g), zoomed, "a refresh of the same item keeps it")
+  h.rangeButtons[21]:Click()
+  H.eq(window(g), { 985, 1005 }, "the active range's button starts over")
+  g.zoomButtons.zoomIn:Click()
+  h.rangeButtons[7]:Click()
+  H.eq(window(g), { 999, 1005 }, "another range")
+  g.zoomButtons.zoomOut:Click()
+  select(A, env, 12363)
+  H.eq(g.zoom, nil, "another item")
+  select(A, env, 12359)
+  H.eq(g.zoom, nil)
+  A.Set("historyRange", 90)
+  A.Bus.Fire("DATA_RELOADED")
+  env.C_Timer.flush()
+  Stub.settle(env)
+  g.zoomButtons.zoomIn:Click()
+  A.Bus.Fire("DATA_RELOADED")
+  env.C_Timer.flush()
+  Stub.settle(env)
+  H.truthy(g.zoom, "the same range, so it stays")
+end)
+
+test("prices cut off at the edge of the chart get a mark there, and the tooltip still tells what they were", function()
+  local A, env, win = open()
+  select(A, env, 12359)
+  local g = win.itemView.history.graph
+  local lows = { 5, 6, 5, 9, 8, 7, 5, 6, 35, 5, 9, 7, 6, 5, 8, 9, 7, 6, 5, 4, 5 }
+  local days = {}
+  for i, low in ipairs(lows) do days[i] = { day = 1000 + i, low = low, high = (i % 5 == 0) and 215 or low + 2, qty = 10 } end
+  g:SetSeries({ days = days }, { range = 0, style = "candles", dayToTime = A.Adapter.DayToTime })
+  local clipped = 0
+  for _, p in ipairs(g.layout.points) do if p.clipTop or p.clipBottom then clipped = clipped + 1 end end
+  H.truthy(clipped >= 1)
+  H.eq(g.caps.used, clipped, "a mark for each one")
+  local tip = recordTooltip(env)
+  g:HoverAt(g.layout.points[9].x)
+  H.eq(tip.value("Lowest"), "35c", "what it really was")
+  local hinted = false
+  for _, line in ipairs(tip.lines) do if line:find("zoom", 1, true) then hinted = true end end
+  H.truthy(hinted, "the tooltip says the chart zooms and drags")
+  g:ClearHover()
+  g.styleButtons.line:Click()
+  H.truthy(g.caps.used >= 1, "the line chart marks them too")
+  for i = 1, g.caps.used do
+    H.truthy(g.caps[i]:IsShown())
+  end
+end)

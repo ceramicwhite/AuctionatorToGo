@@ -383,6 +383,7 @@ function Stub.new(overrides)
   env.GetTime = function() return 1000 end
   env.GetCursorPosition = function() return 500, 500 end
   env.IsShiftKeyDown = function() return false end
+  env.IsMouseButtonDown = function() return false end
   env.IsModifiedClick = function() return false end
   env.IsControlKeyDown = function() return false end
   env.date = function(fmt, t) return os.date("!" .. fmt, t) end
