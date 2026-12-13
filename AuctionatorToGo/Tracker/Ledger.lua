@@ -313,9 +313,22 @@ end
 --
 -- Auctionator keeps ONE posting history for the whole account, with no market on a row, so a market cannot tell its own postings from
 -- another's in it. The market that has never imported takes all of it (a new account, or the one market the old data was of: the
--- ledger already holds what an earlier version imported); once the account has a second market, each takes only the rows posted since
+-- ledger already holds what an earlier version imported); once the account has a second market, each takes only what was posted since
 -- `sessionStart`, the time this session began, which can only be its own (one character is on at a time). While the account has one
 -- market it takes every row, as it always did (rows posted while this addon was off, say). A call with no `sessionStart` takes all.
+--
+-- A row several posts have been merged into says how many in all, whoever posted them, so in that case a row's own part is what it
+-- grew by since the session began: `SnapshotPostings` (called at login) keeps each row's quantity then, and the import takes the
+-- difference. `ownBase` is what the market's own entry held before this session's posts, so looking again does not add them twice.
+local baseline, ownBase = nil, {}
+
+function Ledger.SnapshotPostings(adapter)
+  baseline, ownBase = {}, {}
+  for _, row in ipairs(adapter.AllPostings()) do
+    baseline[row.itemID .. "|" .. tostring(row.price) .. "|" .. dayKey(row.time)] = row.quantity
+  end
+end
+
 function Ledger.ImportPosting(adapter, sessionStart)
   inMarket()
   local added = 0
@@ -323,18 +336,29 @@ function Ledger.ImportPosting(adapter, sessionStart)
   for _, row in ipairs(adapter.AllPostings()) do
     if not (since and row.time < since) then
       local key = row.itemID .. "|" .. tostring(row.price) .. "|" .. dayKey(row.time)
+      local qty = row.quantity
+      if since and baseline then qty = row.quantity - (baseline[key] or 0) end
       local existing = postIndex[key]
-      if existing then
-        if existing.qty ~= row.quantity or existing.time ~= row.time then
-          existing.qty, existing.time = row.quantity, row.time
-          existing.total = row.price * row.quantity
+      if since and baseline and existing then
+        if ownBase[key] == nil then ownBase[key] = existing.qty end
+        qty = ownBase[key] + qty
+      end
+      if qty > 0 or existing then
+        if existing then
+          if existing.qty ~= qty or existing.time ~= row.time then
+            existing.qty, existing.time = qty, row.time
+            existing.total = row.price * qty
+          end
+        else
+          local _, status = Ledger.Add({
+            kind = "posted", itemID = row.itemID, qty = qty, unit = row.price,
+            total = row.price * qty, time = row.time, source = "auctionator", postKey = key,
+          })
+          if status == "added" then
+            added = added + 1
+            if since and baseline then ownBase[key] = 0 end
+          end
         end
-      else
-        local _, status = Ledger.Add({
-          kind = "posted", itemID = row.itemID, qty = row.quantity, unit = row.price,
-          total = row.price * row.quantity, time = row.time, source = "auctionator", postKey = key,
-        })
-        if status == "added" then added = added + 1 end
       end
     end
   end

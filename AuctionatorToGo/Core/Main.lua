@@ -87,6 +87,10 @@ end
 function Main.OnLogin()
   Main.sessionStart = now()               -- Auctionator's postings made from here on are this market's own (Ledger.ImportPosting)
   A.Market.Sync(nil, true)                -- a login: old data waiting for this character is looked for again
+  do                                      -- what each of Auctionator's merged posting rows held before this session
+    local ok, err = pcall(A.Ledger.SnapshotPostings, A.Adapter)
+    if not ok and A.LogError then A.LogError("Ledger.SnapshotPostings", err) end
+  end
   -- Asked here and not at ADDON_LOADED: the game loads addons in an order this one does not control (the old folder's name may sort
   -- after this one's), but every addon has loaded by PLAYER_LOGIN.
   Main.oldAddonRuns = type(AuctionHouseToGo_Toggle) == "function"    -- only the old addon's own code defines it
