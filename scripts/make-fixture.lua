@@ -170,13 +170,17 @@ end
 -- ---------------------------------------------------------------------------
 -- One fixture
 -- ---------------------------------------------------------------------------
-local function build(name, count, days, withPersonal, withZygor)
+-- `forever` makes it a WoW: Forever character: no realm name, a surname beside the first name (so `chars` keys, ledger entries and
+-- `export.character` carry it), and a second Auction House (another faction and ruleset) with a character of its own, so the
+-- file has `market` and `others` (docs/export-contract.md, "Several markets in one file").
+local function build(name, count, days, withPersonal, withZygor, forever)
   local rand = rng(20261125 + count)
   local A, env = Boot.boot({
     noReload = true,
     env = {
-      UnitName = function() return "Thrall" end,
-      GetRealmName = function() return REALM end,
+      UnitName = function() if forever then return "Thrall", "Stormrage" end return "Thrall" end,
+      GetRealmName = function() return forever and "" or REALM end,
+      WOW_PROJECT_ID = forever and 18 or nil, WOW_PROJECT_CAMELOT = forever and 18 or nil,
       UnitFactionGroup = function() return "Horde" end,
       UnitClass = function() return "Shaman", "SHAMAN" end,
       GetAddOnMetadata = function(_, field) if field == "Version" then return "1.3.0" end end,
@@ -193,7 +197,7 @@ local function build(name, count, days, withPersonal, withZygor)
   A.Items.EnsureAll(ids)
   for _ = 1, 40 do env.C_Timer.flush() end
 
-  local meta = { realm = REALM, faction = "Horde", character = "Thrall-" .. REALM, today = TODAY, days = days }
+  local meta = { realm = REALM, faction = "Horde", character = forever and "Thrall-Stormrage" or ("Thrall-" .. REALM), today = TODAY, days = days }
 
   -- a Zygor Guides scan (the optional second source, Data/Zygor.lua): some items Auctionator also has, so their days merge,
   -- and some only Zygor has. The scan made here holds no weapons or armor (the addon would take those under their plain ids too).
@@ -234,7 +238,8 @@ local function build(name, count, days, withPersonal, withZygor)
     -- sales, purchases, postings, expiries
     local ledger = 0
     local function add(e)
-      e.char, e.realm = e.char or "Thrall", REALM
+      e.char, e.realm = e.char or "Thrall", forever and "" or REALM
+      e.surname = forever and "Stormrage" or nil
       if A.Ledger.Add(e) then ledger = ledger + 1 end
     end
     for n = 1, 12 do
@@ -265,10 +270,12 @@ local function build(name, count, days, withPersonal, withZygor)
 
     -- who owns what
     local function counts(from, n) local c = {} for k = 0, n - 1 do c[pick(from + k)] = 1 + (from + k) % 6 end return c end
-    for _, c in ipairs({
+    for _, c in ipairs(forever and {
+      { "Thrall", "SHAMAN", "Horde", "Stormrage" }, { "Cairne", "WARRIOR", "Horde", "Bloodhoof" },
+    } or {
       { "Thrall", "SHAMAN", "Horde" }, { "Cairne", "WARRIOR", "Horde" }, { "Jaina", "MAGE", "Alliance" },
     }) do
-      local key = A.Inventory.EnsureChar({ name = c[1], realm = REALM, class = c[2], faction = c[3] }).key
+      local key = A.Inventory.EnsureChar({ name = c[1], realm = forever and "" or REALM, surname = c[4], class = c[2], faction = c[3] }).key
       A.Inventory.SetLocation(key, "bags", counts(200 + #c[1], 5), now - 600)
       A.Inventory.SetLocation(key, "bank", counts(300 + #c[1], 6), now - 86400)
       if c[1] == "Thrall" then
@@ -299,6 +306,32 @@ local function build(name, count, days, withPersonal, withZygor)
           entry.h[day], entry.l[day], entry.a[day] = price, math.floor(price * 0.97), 10 + older
         end
       end
+    end
+
+    if forever then
+      -- another Auction House: an Alliance character of another ruleset logs in, plays, and the first one logs back in. Its data
+      -- is kept whole in ATG_DB.others["PvE Alliance"]; the top level holds the first Auction House's again.
+      local home = env.UnitName
+      env.Auctionator.State.CurrentRealm = "PvE Alliance"
+      env.UnitName = function() return "Jaina", "Proudmoore" end
+      env.UnitFactionGroup = function() return "Alliance" end
+      A.Market.Sync()
+      assert(A.db.market == "PvE Alliance", "the second Auction House was not taken")
+      for n = 1, 3 do
+        local id = pick(n + 500)
+        A.Ledger.Add({ kind = "sold", source = "mail", itemID = id, itemName = Boot.ITEMS[id] and Boot.ITEMS[id].name or ("Item " .. id),
+          qty = 2, total = 1500 * n, fee = 75 * n, party = "Buyer" .. n, time = now - n * 3600, mailTime = now - n * 3600,
+          char = "Jaina", realm = "", surname = "Proudmoore" })
+      end
+      local key = A.Inventory.EnsureChar({ name = "Jaina", realm = "", surname = "Proudmoore", class = "MAGE", faction = "Alliance" }).key
+      A.Inventory.SetLocation(key, "bags", counts(900, 4), now - 600)
+      A.History.Watch(pick(520), true, { price = 4000, day = TODAY - 1, time = now - 86400 })
+      env.Auctionator.State.CurrentRealm = REALM
+      env.UnitName = home
+      env.UnitFactionGroup = function() return "Horde" end
+      A.Market.Sync()
+      assert(A.db.market == REALM and A.db.others["PvE Alliance"], "the first Auction House did not come back")
+      meta.others = "PvE Alliance"
     end
   end
 
@@ -335,3 +368,4 @@ end
 
 build("AuctionatorToGo", 600, 21, true, true)
 build("AuctionatorToGo.small", 25, 3, true)
+build("AuctionatorToGo.multi", 25, 3, true, false, true)

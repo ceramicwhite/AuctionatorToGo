@@ -87,6 +87,8 @@ New finds has its own confidence: if most of a whole category looks new at once,
 - **Inventory** for every character, recorded as you open bags, bank and mail.
 - **Long-term price history** up to a year for items you own, trade or watch. Auctionator itself keeps about 21 days.
 
+Each Auction House is kept apart: a character on another ruleset or faction (a PvE character beside a PvP one, an Alliance one beside a Horde one) has its own sales, purchases, inventory, watch list and price history, and sees only its own Auction House's. The others wait in the same saved file until a character of that Auction House logs in. Characters are told apart by first name and surname, as on Forever.
+
 Sales and purchases from before you installed Auctionator To Go cannot be recovered.
 
 ### Scans by itself when you do not use Auctionator

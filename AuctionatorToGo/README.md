@@ -150,6 +150,23 @@ individual auctions. Auctionator does not record sales or purchases, so Auctiona
 
 Sales and purchases from before Auctionator To Go was installed cannot be recovered.
 
+### One Auction House at a time
+
+Characters on another ruleset or faction (a PvE character beside a PvP one, an Alliance one beside a Horde one) trade in another
+Auction House, with other prices, so the sales, purchases, inventory (My Activity and Where I Own It), watch list, first-seen days
+and long price history above are kept for each Auction House on its own, in the same saved file. A character sees its own
+Auction House's; the others wait, whole, until a character of that Auction House logs in. The prices Auctionator keeps, price
+alerts, the "sold a day" counts and the addon's own scans were always kept per Auction House. Characters are told apart by first
+name and surname on the Forever client (there are no realms there). `/atg debug` says which Auction House the saved data is of
+and what is kept for the others.
+
+Data saved before this was kept apart did not say which Auction House it was of. The first character that logs in after updating
+takes what it can claim: its own sales and inventory, Auctionator's posting history, the watch list and the long price history
+(which cannot be split, and starts afresh on the other Auction Houses). The other characters' sales and inventory wait, and go to
+the Auction House each character is on when it first logs in: log in once with each of them. Anything saved under a first name
+alone goes to the first character of that first name that logs in. Auctionator's posting history is the account's, so once you
+have more than one Auction House each takes only the postings made since it logged in.
+
 ## Scanning without Auctionator
 
 (Two methods, chosen on the tab: **Browse**, the default, is what Auctionator's own default scan does and is described first; **Full list** is the game's whole-list scan, described after it.)

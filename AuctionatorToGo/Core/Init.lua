@@ -100,6 +100,10 @@ function A.NewDB()
     guilds = {},                -- guild bank snapshots
     warband = nil,              -- account bank snapshot, when the client has one
     history = { items = {}, viewed = {}, watched = {} },
+    -- ledger, chars, guilds, warband, history.items, history.watched and discovery are those of ONE market, named in `market`; the
+    -- account's other markets wait whole in `others[market]`, in the same shape, and `unplaced` holds old data of characters not known
+    -- to be on the market that is on (Tracker/Market.lua)
+    others = {},
     discovery = { first = {} },   -- [itemID] = the first scan day Auctionator To Go saw it; floor = first day of data
     recents = { entries = {}, seq = 0, head = "" },   -- searches made here and in Auctionator, newest first by seq (see Data/Recents.lua)
     depth = { realms = {} },    -- [realm][Auctionator key] = "lowest unit price,count at it,count in all,day" (Data/Depth.lua)

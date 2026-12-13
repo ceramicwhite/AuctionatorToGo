@@ -12,12 +12,21 @@ local VIEWED_CAP = 200
 local store
 
 -- store.items[itemID] = { l = {[day]=low}, h = {[day]=high}, a = {[day]=qty} }  (numeric day keys)
+--
+-- The items and the watch list are those of ONE market (the Auction House a character is on: a ruleset and a faction on the Forever
+-- client): Tracker/Market.lua keeps the others of the account aside and brings a market's back when a character of it logs in. So
+-- every read and write here asks for the market to be the right one first. `viewed` is a convenience list, shared by all.
 function History.Init(db)
   store = db.history
 end
 
+local function inMarket(adapter)
+  if A.Market then A.Market.Sync(adapter) end
+end
+
 function History.Reset()
   store.items, store.viewed, store.watched = {}, {}, {}
+  if A.Market then A.Market.Erase("history") end
 end
 
 -- ---------------------------------------------------------------------------
@@ -39,6 +48,7 @@ end
 -- Copies Auctionator's current days for every tracked item and drops days older
 -- than keepDays. Returns the number of items updated.
 function History.Snapshot(adapter, tracked, today, keepDays)
+  inMarket(adapter)
   local cutoff = today - keepDays
   local updated = 0
   for id in pairs(tracked) do
@@ -65,6 +75,7 @@ end
 
 -- Same shape as Adapter.GetSeries (no `last`, since there is no live price here).
 function History.Series(itemID)
+  inMarket()
   local entry = store.items[itemID]
   if not entry then return nil end
   local days = {}
@@ -101,6 +112,7 @@ function History.Viewed() return store.viewed end
 -- watch list can show how it has moved since. The first version saved just `true`; that still
 -- reads as "watched, with nothing known about when". Announces WATCH_CHANGED on real changes.
 function History.Watch(itemID, on, info)
+  inMarket()
   local was = store.watched[itemID] ~= nil
   if on then
     if not was then
@@ -113,10 +125,14 @@ function History.Watch(itemID, on, info)
   if (on and true or false) ~= was then A.Bus.Fire("WATCH_CHANGED", itemID, on and true or false) end
 end
 
-function History.IsWatched(itemID) return store.watched[itemID] ~= nil end
+function History.IsWatched(itemID)
+  inMarket()
+  return store.watched[itemID] ~= nil
+end
 
 -- nil when not watched; otherwise { price, day, time } (any of which may be unknown).
 function History.WatchInfo(itemID)
+  inMarket()
   local w = store.watched[itemID]
   if w == nil then return nil end
   if type(w) ~= "table" then return {} end
@@ -124,6 +140,7 @@ function History.WatchInfo(itemID)
 end
 
 function History.Watched()
+  inMarket()
   local out = {}
   for id in pairs(store.watched) do out[#out + 1] = id end
   table.sort(out)
@@ -132,6 +149,7 @@ end
 
 -- sets: array of tables whose keys are item IDs (ledger items, inventory totals, ...).
 function History.TrackedIDs(sets)
+  inMarket()
   local tracked = {}
   for id in pairs(store.watched) do tracked[id] = true end
   for _, id in ipairs(store.viewed) do tracked[id] = true end

@@ -6,7 +6,7 @@ local ADDON, A = ...
 -- that moment the previous block is kept, never wiped.
 --
 -- ATG_DB.export = {
---   format = 1, generatedAt = <unix>, addon = "2.7.0", realm = "...", faction = "Horde"|"Alliance"|nil,
+--   format = 1, generatedAt = <unix>, addon = "2.8.0", realm = "...", faction = "Horde"|"Alliance"|nil,
 --   character = "Name-Realm", house = nil (reserved: "faction" | "neutral"), today = <Auctionator day>, lastScan = <unix>,
 --   market = { ["19019"] = "last|day,low,high,qty;day,low,high,qty", ["g:123:200"] = "..." },
 -- }
@@ -153,7 +153,7 @@ function Export.Build()
     addon = addonVersion(),
     realm = A.Adapter.Realm(),
     faction = identity and identity.faction or nil,
-    character = identity and (identity.name .. "-" .. identity.realm) or nil,
+    character = identity and (identity.name .. "-" .. (identity.surname or identity.realm)) or nil,
     house = nil,
     today = A.Adapter.Today(),
     lastScan = A.Adapter.LastScan().time,      -- the newest scan behind the prices (Data/Kept.lua reads it back without Auctionator)

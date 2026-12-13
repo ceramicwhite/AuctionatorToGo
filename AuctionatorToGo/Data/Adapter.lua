@@ -139,6 +139,17 @@ function Adapter.Realm()
   return name
 end
 
+-- The market's name, only once it is settled: Auctionator's own, or the one the game gave in full (Realm() also answers early in the load
+-- with a name that has no faction yet, which is not the market). nil until then. For what is filed under the market and would be lost
+-- to the real one if it went under the early name (Tracker/History.lua).
+function Adapter.SettledRealm()
+  local a = auctionator()
+  local realm = a and a.State and a.State.CurrentRealm
+  if realm then return realm end
+  if not realmName then Adapter.Realm() end         -- asks the game again, and remembers a full answer
+  return realmName
+end
+
 function Adapter.HistoryDays()
   local a = auctionator()
   if not a then return tonumber(A.Get("scanKeepDays")) or 21 end      -- no Auctionator: the player's own setting

@@ -12,18 +12,56 @@ A player uploads one file, as it is, from `WTF\Account\<account>\SavedVariables\
 |---|---|---|---|
 | `export` | The prices block, below | `AuctionatorToGo/Core/Export.lua` (at logout and `/reload`) | The market: price history per item |
 | `items` | Item facts the game told us, one positional row per item: name, quality, icon, class, subclass, inventory type, vendor price, minimum level, item level | `Data/Items.lua` | Names, types and levels on item pages and lists |
-| `ledger.entries` | Sales, purchases, postings, expiries and cancellations | `Tracker/Ledger.lua` | The uploader's own sales and activity |
-| `chars`, `guilds`, `warband` | Where the player's items are, by place, with the time each place was last seen | `Tracker/Inventory.lua` | Inventory and "where do I keep it" |
-| `history.items`, `history.watched` | Auctionator To Go's own long-term daily copies of prices, and the watch list | `Tracker/History.lua` | Fills days the export no longer has; the watchlist |
+| `ledger.entries` | Sales, purchases, postings, expiries and cancellations **of the market named in `market`** (from 2.8.0; see "Several markets in one file") | `Tracker/Ledger.lua` | The uploader's own sales and activity |
+| `chars`, `guilds`, `warband` | Where the player's items are, by place, with the time each place was last seen, **of the market named in `market`** | `Tracker/Inventory.lua` | Inventory and "where do I keep it" |
+| `history.items`, `history.watched` | Auctionator To Go's own long-term daily copies of prices, and the watch list, **of the market named in `market`** | `Tracker/History.lua` | Fills days the export no longer has; the watchlist |
+| `market` | The name of the market the stores above (and `discovery`) are of: the same string as `export.realm` carries for it ("PvP Horde"). Missing from a file written before 2.8.0 | `Tracker/Market.lua` | Which market the personal data goes to |
+| `others` | Every other market of the player's account, each kept whole in the shape of the top level (see below) | `Tracker/Market.lua` | The personal data and price history of the player's other markets |
+| `unplaced` | Old data (from before 2.8.0) of characters that have not logged in since 2.8.0, which belongs to no known market yet | `Tracker/Market.lua` | Nothing: ignore it |
 | `zygor` | Auctionator To Go's own copy of the optional Zygor Guides addon's last Auction House scan: per faction and realm, one packed price list per item (the same text as `export.market`), up to 21 days. A weapon or armor is in it once, under its plain id, with its lowest price over all its versions (from 2.6.1; before that they were left out) | `Data/Zygor.lua` | Nothing: the website ignores it. Its prices reach the website through `export.market`, merged with Auctionator's. About 3 MB for 7,000 items, in the saved file on top of `export` |
 | `scan` | Auctionator To Go's own copy of the prices from the full scans it makes itself (`Core/Scanner.lua`), used when Auctionator is not installed: per faction and realm, one packed price list per item (the same text as `export.market`), up to the history days the player chose (7, 14, 21 or 30), plus the time of the newest scan, a summary of it and the time a scan was last asked of the game. It exists only once the addon has scanned | `Data/ScanStore.lua` | Nothing: the website ignores it. Its prices reach the website through `export.market`, merged with Auctionator's and Zygor's, so the saved file holds them twice (about 6 MB for 10,000 items at 21 days) |
 | `sold` | Auctionator To Go's own count of what left the Auction House between scans, for "Est. sold / day": per faction and realm, per plain item id (the same id as Auctionator's plain key, so a piece of gear's versions are together; never the `g:`, `gr:` or `p:` keys), one short text (`last look,listed then\|day,sold,seconds looked over;...`), a week of days | `Data/Sold.lua` | "Sells a day (estimate)" on the deal finder and on an item's page. The website keeps each uploader's days apart and reads, for each item and day, the better watched record (never the sum, since two people watching one house see the same sales); the rate is over 7 days and needs 3 hours of watching, as in the addon. A market the website has no prices for is not kept. About 1 MB for 7,500 items, in the saved file on top of `export` |
 | `alerts` | The player's price alerts: per faction and realm, per item id, the price to be at or below and/or at or above (copper) and which side has gone off (`hit`) | `Data/Alerts.lua` | The uploader's own alerts, shown to them beside the market's lowest price now (the website tells nobody: the game does). A file with an `alerts` block replaces the alerts of the market its prices went into (a block with none in it clears them) and of any other market it names; a file with no block leaves them alone. A market the website has no prices for is not kept. A few bytes per alert |
-| `discovery.first`, `discovery.floor` | The day each item was first seen, and the earliest day that can be trusted | `Data/Discovery.lua` | "New finds" |
+| `discovery.first`, `discovery.floor` | The day each item was first seen, and the earliest day that can be trusted, **in the market named in `market`** | `Data/Discovery.lua` | "New finds" |
 
 **The time of the alerts (a gap, and a request).** The `alerts` block has no time of its own, so the website tells a newer file's alerts from an older one's by `export.generatedAt`. When the addon cannot build a new export (`Export.Write` answers "kept") the old block stays with its old `generatedAt` while the alerts go on changing, and the website does not take alerts from a file that is not newer than the one it has. A time in the block itself (for instance `alerts.savedAt`, set whenever an alert is set, changed, fired or cleared) would close that: the website would read it before `generatedAt`. It only adds a key, so by "Changing it" nothing needs doing on the website first. Not done yet.
 
 Everything else in `ATG_DB` (settings, search history, UI state) is the addon's own business. It may change freely. The website ignores keys it does not know.
+
+## Several markets in one file (from addon 2.8.0)
+
+A player whose characters are on more than one Auction House (another ruleset, another faction: a PvE character beside a PvP one, an Alliance one beside a Horde one) has one saved file, because `ATG_DB` is saved once per account. Before 2.8.0 the personal parts of it were one pile for the whole account (sales, characters, watch list, first-seen days and the long-term price days of every market mixed together), and an upload filed all of it under the one market of `export`. From 2.8.0 the addon keeps the markets apart, and the file says how.
+
+- **`ATG_DB.market`** (string) is the market the top-level stores belong to. It is spelled as `export.realm` spells that market ("PvP Horde", "PvE Alliance": the market's name as Auctionator keeps it, which on Forever is the ruleset and the faction), so the site maps it to one of its markets by the same rule as `export.realm`. A file with no `market` is from an older addon: one pile, filed under the market of `export`, as before.
+- **The top-level stores hold that one market's share, where they always were**: `ledger.entries`, `ledger.seq`, `ledger.imported`, `chars`, `guilds`, `warband`, `history.items`, `history.watched`, `discovery.first`, `discovery.floor`. A reader that knows nothing of markets reads one market's data and gets what it always got, only no longer mixed with another's.
+- **`ATG_DB.others[<market name>]`** holds each of the player's other markets, whole, in the same shape:
+
+  ```lua
+  ATG_DB.others["PvE Alliance"] = {
+    ledger = { entries = { ... }, imported = true },        -- entries as in ledger.entries
+    chars = { ... }, guilds = { ... }, warband = { ... },   -- as at the top level
+    history = { items = { ... }, watched = { ... } },
+    discovery = { first = { ... }, floor = <day> },
+  }
+  ```
+
+  Any part may be missing, and a market with nothing in it is not written. The name is the same string a character of that market makes `ATG_DB.market` (and `export.realm`) when it logs in. The market in use is never in `others`.
+- **`ATG_DB.unplaced`** (`{ chars = { ... }, entries = { ... } }`) is data from before 2.8.0 of characters that have not logged in since: the addon cannot tell their market, so it keeps them apart until they log in, when each goes to its market (an entry is a ledger entry, a char a `chars` record). The site should ignore it, or keep it as "market unknown". It is not part of any market and shrinks to nothing as the player logs in with each character.
+- **Prices are still one market's.** `export` holds the market that was saved last, so an upload carries one market's prices and every market's personal data. `ATG_DB.market` and `export.realm` name the same market unless the addon could not write a new export block (`Export.Write` answered "kept": the block is an older one): compare them before trusting that the top-level stores and the prices are of one market. The long-term price days in `history.items` (and in `others[...].history.items`) are prices of their own market and can be filed under it whatever `export` holds: the site gets price days of a market whose prices it was not uploaded.
+- **Ledger entry ids are the account's**, never a market's own: `ledger.seq` counts across all markets and an entry's `id` is never used twice in a file, so a key made from it (the site's `ledgerEntryKey`) cannot collide between markets. `ledger.imported` says the market has taken Auctionator's old posting history already (entries with `source = "auctionator"` are Auctionator's account-wide postings, which carry no market; from the account's second market on, a market takes only postings made in its own sessions).
+- **Old site against a new file:** it reads the top level, ignores `market`, `others` and `unplaced`, and files the top level's personal data under `export`'s market as it always did. Nothing breaks, and an upload now carries one market's share instead of a mix (what it stored earlier stays). It cannot see the other markets until the site reads `others`.
+- **A fixture** of such a file, with surnames and a second market in `others`, is `AuctionatorToGo.multi.lua` (with its `.meta.json`), written by `lua scripts/make-fixture.lua <dir>` beside the other two.
+- **Sizes:** the personal data of a market is small next to `export` (the ledger a few hundred KB at most, characters a few KB each). The addon does **not** keep a copy of other markets' `export` price blocks (the game limits how many constants a saved file may hold, and `export` is the largest block in it), so prices of another market reach the site when the player uploads after playing on it.
+
+## Characters: first name and surname (from addon 2.8.0)
+
+WoW: Forever has no realms: every character has a **first name and a surname**, and only the pair is unique in the region (two characters of one account, or of two players, may share a first name). Before 2.8.0 the addon saved the first name alone, so two characters with one first name were one character (one `chars` key, one `holder` on the site). From 2.8.0:
+
+- **`chars` records** carry `surname` (a string, nil where the game gives none) beside `name` (the first name) and `realm` (empty on Forever), and the `chars` key is `"First-Surname"` where there is a surname and `"Name-Realm"` where there is not (every other client; unchanged). A `holder` key made from it, `"char:" .. key`, therefore tells two characters of one first name apart. A record from before 2.8.0 is `"Name-"` or `"Name-<realm string an early client gave>"` with no `surname`; the addon renames it to the full key when the character logs in (see below), so a file written by 2.8.0 holds no first-name-only record of a character that has logged in since. A site that reads an old file still meets them, and the same character may then be under two keys.
+- **Ledger entries** carry `surname` (alongside `char`, the first name, and `realm`) when the game gave one. An entry from before 2.8.0 has none: it is the first name's, and goes to the first character of that first name that logs in (the addon cannot tell them apart any more). An entry with a `surname` is never taken by another character.
+- **`export.character`** is `"First-Surname"` on Forever and `"Name-Realm"` elsewhere.
+- **Two uploaders are told apart by the name they sign in with, never by the file's character name**: the site's contributor is chosen at sign-in, so two players with the same first name are not merged by it. What the surname fixes is one player's own characters colliding.
+- The surname comes from the game's `UnitName`/`UnitFullName` on the Forever client, where the second value is the surname instead of a realm (`WOW_PROJECT_ID` is `WOW_PROJECT_CAMELOT`, 18). That is what the Warcraft wiki documents; it has not been seen in the client yet, and `/atg debug` says whether the game gave the character a surname.
 
 ## The prices block, `ATG_DB.export`
 
@@ -34,7 +72,7 @@ ATG_DB.export = {
   addon = "1.4.0",               -- informational
   realm = "...",
   faction = "Horde" | "Alliance" | nil,
-  character = "Name-Realm",
+  character = "Name-Realm",      -- "First-Surname" on the Forever client, which has no realms (from 2.8.0; see "Characters")
   house = nil,                   -- reserved: "faction" | "neutral"
   today = <Auctionator day>,
   lastScan = <unix seconds>,     -- the newest scan behind the prices (additive: added in addon 2.1.0)

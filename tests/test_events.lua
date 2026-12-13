@@ -289,3 +289,20 @@ test("missing client APIs never raise", function()
     ctx.timer.flush()
   end)
 end)
+
+test("nothing is recorded while the Auction House of a character has no settled name yet", function()
+  local A, ctx = boot({ mails = { soldMail() }, bags = { [0] = { [1] = { 12359, 5 } } } })
+  local ready = false
+  A.Market = { Ready = function() return ready end, Sync = function() end }
+  A.FireEvent("MAIL_SHOW")
+  ctx.timer.flush()
+  A.Tracker.RefreshBags()
+  H.eq(#A.db.ledger.entries, 0, "the mail waits in the mailbox for the next look")
+  H.eq(next(A.db.chars), nil, "and the bags are looked at again later")
+  ready = true
+  A.FireEvent("MAIL_INBOX_UPDATE")
+  ctx.timer.flush()
+  A.Tracker.RefreshBags()
+  H.eq(#A.db.ledger.entries, 1)
+  H.truthy(A.db.chars["Thornwick-Whitemane"])
+end)

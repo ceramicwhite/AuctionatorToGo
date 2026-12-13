@@ -156,6 +156,19 @@ test("tooltip lines show the lowest price and where you own the item", function(
   H.eq(A.Tooltip.LinesFor(99999), {})
 end)
 
+test("the tooltip names two characters of one first name by their surnames", function()
+  local A = Boot.boot()
+  A.Inventory.EnsureChar({ name = "Elroy", realm = "", surname = "Jenkins" })
+  A.Inventory.EnsureChar({ name = "Elroy", realm = "", surname = "Smith" })
+  A.Inventory.SetLocation("Elroy-Jenkins", "bags", { [12359] = 6 }, 1)
+  A.Inventory.SetLocation("Elroy-Smith", "bags", { [12359] = 4 }, 1)
+  local text = {}
+  for _, l in ipairs(A.Tooltip.LinesFor(12359)) do text[#text + 1] = plain(l.left) end
+  local joined = table.concat(text, "\n")
+  H.truthy(joined:find("Elroy Jenkins 6", 1, true), joined)
+  H.truthy(joined:find("Elroy Smith 4", 1, true), joined)
+end)
+
 test("the tooltip hook adds lines to item tooltips and respects the setting", function()
   local captured
   local A = Boot.boot({ env = {
@@ -265,6 +278,33 @@ test("a reload snapshots long-term history for items you own or trade", function
   env.C_Timer.flush()
   H.truthy(A.History.Series(12359), "owned item is tracked")
   H.eq(A.History.Series(10620), nil, "unrelated item is not")
+end)
+
+test("a character on another market keeps a long-term history of its own, and the first market's comes back whole", function()
+  local A, env = Boot.boot({ raw = true, env = { UnitName = function() return "T" end, GetRealmName = function() return "R" end } })
+  A.FireEvent("ADDON_LOADED", "AuctionatorToGo")
+  A.Inventory.EnsureChar({ name = "T", realm = "R" })
+  A.Inventory.SetLocation("T-R", "bags", { [12359] = 3 }, 1)
+  A.FireEvent("PLAYER_LOGIN")
+  env.C_Timer.flush()
+  H.eq(A.db.market, "TestRealm")
+  local days = #A.History.Series(12359).days
+  H.truthy(days > 1)
+  local mine = env.Auctionator.Database.db
+  env.Auctionator.State.CurrentRealm = "PvE Alliance"                  -- a character on another ruleset logs in, with its own prices
+  env.Auctionator.Database.db = { ["12359"] = { m = 111, h = { ["1005"] = 111 }, l = {}, a = { ["1005"] = 4 } } }
+  A.Main.OnDataReloaded()
+  H.eq(A.db.market, "PvE Alliance")
+  H.eq(A.History.Series(12359), nil, "the bags that made it tracked are the other market's: here nothing is, yet")
+  A.History.Watch(12359, true, {})
+  A.Main.OnDataReloaded()
+  H.eq(#A.Controller.Series(12359).ext.days, 1, "the other market's chart holds its own day, none of the first market's")
+  env.Auctionator.State.CurrentRealm = "TestRealm"
+  env.Auctionator.Database.db = mine
+  A.Main.OnDataReloaded()
+  H.eq(#A.History.Series(12359).days, days, "and back on the first, nothing was overwritten")
+  H.falsy(A.History.IsWatched(12359), "nor is the other market's watch list shown here")
+  H.eq(A.Inventory.Totals()[12359], 3, "and what T owns is back")
 end)
 
 test("old ledger entries are pruned on reload", function()

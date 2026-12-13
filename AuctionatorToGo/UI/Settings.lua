@@ -49,22 +49,27 @@ local ERASE = {
   ledger = {
     label = "Erase sales and purchases", title = "Erase sales and purchases?",
     what = function()
-      local n = #A.db.ledger.entries
+      local n, other = #A.db.ledger.entries, A.Market.Count("ledger")
       return "all " .. A.Format.Count(n) .. (n == 1 and " recorded entry" or " recorded entries")
         .. " (sales, purchases, postings, expired and cancelled auctions)"
+        .. (other > 0 and (", and " .. A.Format.Count(other) .. " more kept for your other Auction Houses") or "")
     end,
   },
   inventory = {
     label = "Erase inventory snapshots", title = "Erase inventory snapshots?",
     what = function()
-      return "what Auctionator To Go knows about the bags, bank, mail and auctions of " .. plural(count(A.db.chars), "character")
+      local other = A.Market.Count("inventory")
+      return "what Auctionator To Go knows about the bags, bank, mail and auctions of " .. plural(count(A.db.chars) + other, "character")
+        .. (other > 0 and (" (" .. A.Format.Count(other) .. " of them on your other Auction Houses)") or "")
         .. ". Each fills in again the next time that character logs in"
     end,
   },
   history = {
     label = "Erase long-term history", title = "Erase long-term history?",
     what = function()
+      local other = A.Market.Count("history")
       return "the long-term price history of " .. plural(count(A.db.history.items), "item")
+        .. (other > 0 and (" here and " .. plural(other, "item") .. " on your other Auction Houses") or "")
         .. ", plus your watch list (" .. A.Format.Count(count(A.db.history.watched)) .. ") and recently viewed items"
     end,
   },
