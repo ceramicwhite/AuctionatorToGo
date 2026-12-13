@@ -98,6 +98,7 @@ function Main.OnLogin()
     A.Print("The old Auction House To Go is still installed beside this addon (the AuctionHouseToGo folder still has its old files), "
       .. "so both are running, each with its own data. Close the game and delete the AuctionHouseToGo folder from the AddOns folder.")
   end
+  A.After(A.UI.SiteNotice.DELAY, A.UI.SiteNotice.Maybe)    -- the first login on a version that has the notice asks for the saved file, once
   local attempts = 0
   local function wait()
     attempts = attempts + 1

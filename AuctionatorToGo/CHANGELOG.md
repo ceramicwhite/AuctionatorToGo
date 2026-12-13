@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.0
+
+- **A one-time notice asks you to share your saved file, and Options has a button for it.** The first time you log in on this version, a few seconds after the loading screen, a small window says where your saved file is (`AuctionatorToGo.lua`, in your account's `SavedVariables` folder, which the game writes when you log out or type `/reload`) and gives the address of the community price site that takes it, in a box you can select and copy (an addon cannot open a web page). It has one **Dismiss** button (the x and Esc close it too), does not take the keyboard, and does not come back by itself. Options > *Saved file* has a button that shows it again whenever you want.
+- **The Options window is a few pixels tighter between its sections** to make room for that button, so it still fits a 1080-pixel-tall screen at full size.
+- **`/atg debug` says whether the notice has been shown.**
+
 ## 2.8.0
 
 - **Each Auction House's data is now kept apart.** With characters on more than one ruleset or faction (a PvE character beside a PvP one, an Alliance one beside a Horde one) their sales and purchases (the **Activity** tab), what they own (the **Owned** tab), the items you watch, the day each item was first seen and the long-term price history behind the graph were one list for the whole account, so one Auction House's prices and sales showed up on another. They are now kept per Auction House, in the same saved file: a character sees its own Auction House's data only, and the others' wait, whole, until a character of that Auction House logs in. Nothing is deleted. The prices Auctionator itself keeps, your alerts, the "sold a day" counts and this addon's own scans were already kept per Auction House.
