@@ -90,6 +90,7 @@ function A.NewDB()
       ledgerKeepDays = 730,
       historyKeepDays = 365,
     },
+    siteNoticeSeen = false,     -- the notice that asks for the saved file was put on the screen (UI/SiteNotice.lua): once
     window = {},                -- saved geometry
     sidePanel = {},             -- where the Auction House panel was left when it is not attached, and how big: point, relPoint, x, y, w, h (UI/AHPanel.lua)
     ui = {},                    -- last selection and filters

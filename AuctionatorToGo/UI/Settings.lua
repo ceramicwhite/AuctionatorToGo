@@ -32,7 +32,7 @@ local function section(parent, y, text)
   rule:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -PAD, y - 16)
   rule:SetHeight(1)
   Theme.SetColor(rule, C.borderDim)
-  return y - 24
+  return y - 22
 end
 
 local function count(t)
@@ -151,7 +151,7 @@ local function create()
   Settings_.autoScanNote:SetPoint("TOPLEFT", f, "TOPLEFT", PAD + 20, y)
   Settings_.autoScanNote:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
   Settings_.autoScanNote:SetText(scanNote())
-  y = y - 40
+  y = y - 36
 
   Settings_.scanReminderCheck = W.Checkbox(f, "Ask me to scan when the prices are more than a day old",
     function() return A.Get("scanReminder") == true end, function(v) A.Set("scanReminder", v) end, { width = inner })
@@ -198,7 +198,7 @@ local function create()
   Settings_.zygorNote:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
   Settings_.zygorNote:SetText("Optional. Zygor's scan is added to your prices, and Auctionator To Go keeps its own copy of it "
     .. "(/atg reset zygor erases it). Weapons and armor are included.")
-  y = y - 54
+  y = y - 50
 
   y = section(f, y, "Saved file")
   Settings_.siteExportCheck = W.Checkbox(f, "Include a copy of the prices in the saved file",
@@ -213,7 +213,12 @@ local function create()
   Settings_.siteExportNote:SetPoint("TOPRIGHT", f, "TOPRIGHT", -PAD, y)
   Settings_.siteExportNote:SetText("When you log out or /reload, Auctionator To Go copies the prices it shows into its saved file. "
     .. "Turn it off to leave the prices out of the file.")
-  y = y - 40
+  y = y - 34
+  -- the way the addon asks for the file: a click shows the notice (UI/SiteNotice.lua), which has the address to copy and where the file is
+  Settings_.siteButton = W.Button(f, A.UI.SiteNotice.OPTIONS_LABEL,
+    function() A.UI.SiteNotice.Show() end, { width = inner, height = 24 })
+  Settings_.siteButton:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
+  y = y - 30
 
   y = section(f, y, "Display")
   Settings_.minimapCheck = W.Checkbox(f, "Show the minimap button", function() return A.Get("minimap") ~= false end,
@@ -291,7 +296,7 @@ local function create()
   Settings_.rangeCycle = cycle("Default graph range", RANGE, "historyRange")
   Settings_.ledgerCycle = cycle("Keep sales and purchases for", LEDGER_KEEP, "ledgerKeepDays")
   Settings_.historyCycle = cycle("Keep long-term price history for", HISTORY_KEEP, "historyKeepDays")
-  y = y - 8
+  y = y - 4
 
   y = section(f, y, "Data")
   local half = (inner - 8) / 2
