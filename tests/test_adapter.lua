@@ -324,3 +324,26 @@ test("AllPostings lists every posting with its item id, skipping junk keys", fun
   H.eq(rows[3].price, 11900)
   H.eq(load({ AUCTIONATOR_POSTING_HISTORY = false }).AllPostings(), {})
 end)
+
+-- The name of the market for keeping things apart, which is only given once it is settled: a long-term price history filed under a
+-- name that later turns out to be another one (the ruleset without its faction, early in the load) would be lost to the real market.
+test("SettledRealm is Auctionator's own name, and without Auctionator the name once the game gave it in full", function()
+  H.eq(load().SettledRealm(), "TestRealm")
+  local faction = nil
+  local Ad = load({
+    Auctionator = false,
+    WOW_PROJECT_ID = 19, WOW_PROJECT_MAINLINE = 1,
+    GetRealmName = function() return "" end,
+    UnitFactionGroup = function() return faction end,
+    RegionalUniqueNamesEnabled = function() return true end,
+    Enum = { GameRule = { PvPRuleset = 1 } },
+    C_GameRules = { IsGameRuleActive = function(rule) return rule == 1 end },
+  })
+  H.eq(Ad.SettledRealm(), nil, "early in the load: the ruleset alone is a name, not the market")
+  H.eq(Ad.Realm(), "PvP", "(Realm still answers, for what does not mind)")
+  faction = "Horde"
+  H.eq(Ad.SettledRealm(), "PvP Horde")
+  faction = "Alliance"
+  H.eq(Ad.SettledRealm(), "PvP Horde", "and it stays")
+  H.eq(load({ Auctionator = false, GetRealmName = function() return "" end }).SettledRealm(), nil, "nothing to name it by")
+end)

@@ -3,7 +3,9 @@ local ADDON, A = ...
 -- The player's own sales, purchases, postings, expiries and cancellations.
 -- Auctionator records none of the first four, so Auctionator To Go keeps them.
 -- Entry: { id, kind, itemID, itemName, qty, total, unit, fee, deposit, time,
---          char, realm, party, source, confirmed, approx, mailTime, mailSig, postKey }
+--          char, realm, surname, party, source, confirmed, approx, mailTime, mailSig, postKey }
+-- (`char` is the character's first name; `surname` is its second name on the Forever client, which has no realms: only the two together
+-- tell characters apart there)
 local Ledger = {}
 A.Ledger = Ledger
 
@@ -61,10 +63,19 @@ function Ledger.Init(db)
   rebuild()
 end
 
+-- The entries are those of ONE market (Tracker/Market.lua keeps the account's others aside), so every read and write asks for the
+-- market to be the right one first. An entry's number (`seq`) is the account's, never a market's own, so no two entries share one.
+local function inMarket()
+  if A.Market then A.Market.Sync() end
+end
+
+Ledger.Rebuild = rebuild         -- Market: the entries were swapped for another market's
+
 function Ledger.Reset()
   store.entries = {}
   store.seq = 0
   rebuild()
+  if A.Market then A.Market.Erase("ledger") end
 end
 
 -- ---------------------------------------------------------------------------
@@ -112,7 +123,7 @@ local function amountOf(invoice)
 end
 
 -- m = { subject, invoice = {type, itemName, party, bid, buyout, deposit, consignment, count}|nil,
---       money, attachments = {{itemID, count}}, daysLeft, now, char, realm, resolveName(name) }
+--       money, attachments = {{itemID, count}}, daysLeft, now, char, realm, surname, resolveName(name) }
 -- Pure: returns a candidate entry, or nil if the mail is not one we record.
 function Ledger.FromMail(m)
   local invoice = m.invoice
@@ -126,7 +137,7 @@ function Ledger.FromMail(m)
   local time = floor((m.now or 0) - (MAIL_LIFETIME_DAYS - (m.daysLeft or MAIL_LIFETIME_DAYS)) * 86400 + 0.5)
   local attachment = m.attachments and m.attachments[1]
   local itemName = (invoice and invoice.itemName) or subjectName
-  local e = { kind = kind, time = time, char = m.char, realm = m.realm, source = "mail", itemName = itemName }
+  local e = { kind = kind, time = time, char = m.char, realm = m.realm, surname = m.surname, source = "mail", itemName = itemName }
 
   local function resolve()
     if attachment and attachment.itemID then return attachment.itemID end
@@ -166,6 +177,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Returns entry, "added" | nil, "duplicate" | nil, "confirmed" | nil, "invalid".
 function Ledger.Add(entry)
+  inMarket()
   if type(entry) ~= "table" or not KINDS[entry.kind] or type(entry.time) ~= "number"
       or not (entry.itemID or entry.itemName) then
     return nil, "invalid"
@@ -230,6 +242,7 @@ local function newestFirst(a, b)
 end
 
 function Ledger.ForItem(itemID)
+  inMarket()
   local out = {}
   for i, e in ipairs(byItem[itemID] or {}) do out[i] = e end
   table.sort(out, newestFirst)
@@ -238,6 +251,7 @@ end
 
 -- Set of item IDs that have at least one entry: { [itemID] = true }
 function Ledger.ItemSet()
+  inMarket()
   local set = {}
   for id, list in pairs(byItem) do
     if #list > 0 then set[id] = true end
@@ -247,6 +261,7 @@ end
 
 -- kinds: optional set such as { sold = true, bought = true }
 function Ledger.Recent(n, kinds)
+  inMarket()
   local out = {}
   for _, e in ipairs(store.entries) do
     if not kinds or kinds[e.kind] then out[#out + 1] = e end
@@ -295,28 +310,40 @@ end
 -- adapter.AllPostings() -> { {itemID, time, price, quantity} }. Auctionator merges
 -- same-day same-price posts into one row (quantity grows, time moves), so rows are
 -- keyed by item, unit price and calendar day and updated in place.
-function Ledger.ImportPosting(adapter)
+--
+-- Auctionator keeps ONE posting history for the whole account, with no market on a row, so a market cannot tell its own postings from
+-- another's in it. The market that has never imported takes all of it (a new account, or the one market the old data was of: the
+-- ledger already holds what an earlier version imported); once the account has a second market, each takes only the rows posted since
+-- `sessionStart`, the time this session began, which can only be its own (one character is on at a time). While the account has one
+-- market it takes every row, as it always did (rows posted while this addon was off, say). A call with no `sessionStart` takes all.
+function Ledger.ImportPosting(adapter, sessionStart)
+  inMarket()
   local added = 0
+  local since = store.imported and A.Market and A.Market.HasOthers() and sessionStart or nil
   for _, row in ipairs(adapter.AllPostings()) do
-    local key = row.itemID .. "|" .. tostring(row.price) .. "|" .. dayKey(row.time)
-    local existing = postIndex[key]
-    if existing then
-      if existing.qty ~= row.quantity or existing.time ~= row.time then
-        existing.qty, existing.time = row.quantity, row.time
-        existing.total = row.price * row.quantity
+    if not (since and row.time < since) then
+      local key = row.itemID .. "|" .. tostring(row.price) .. "|" .. dayKey(row.time)
+      local existing = postIndex[key]
+      if existing then
+        if existing.qty ~= row.quantity or existing.time ~= row.time then
+          existing.qty, existing.time = row.quantity, row.time
+          existing.total = row.price * row.quantity
+        end
+      else
+        local _, status = Ledger.Add({
+          kind = "posted", itemID = row.itemID, qty = row.quantity, unit = row.price,
+          total = row.price * row.quantity, time = row.time, source = "auctionator", postKey = key,
+        })
+        if status == "added" then added = added + 1 end
       end
-    else
-      local _, status = Ledger.Add({
-        kind = "posted", itemID = row.itemID, qty = row.quantity, unit = row.price,
-        total = row.price * row.quantity, time = row.time, source = "auctionator", postKey = key,
-      })
-      if status == "added" then added = added + 1 end
     end
   end
+  store.imported = true
   return added
 end
 
 function Ledger.Prune(keepDays, now)
+  inMarket()
   local cutoff = now - keepDays * 86400
   local kept, removed = {}, 0
   for _, e in ipairs(store.entries) do

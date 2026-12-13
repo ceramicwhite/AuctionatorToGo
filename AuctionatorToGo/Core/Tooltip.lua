@@ -91,7 +91,7 @@ function Tooltip.LinesFor(id, count)
       if not row.shared then
         local key = row.charKey or "warband"
         if not perChar[key] then
-          perChar[key] = { name = row.name or "Warband", count = 0 }
+          perChar[key] = { name = row.name and (row.surname and (row.name .. " " .. row.surname) or row.name) or "Warband", count = 0 }
           order[#order + 1] = key
         end
         perChar[key].count = perChar[key].count + row.count

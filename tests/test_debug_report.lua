@@ -72,6 +72,17 @@ test("the report holds no character name", function()
   H.falsy(report(A):find("Secretname", 1, true))
 end)
 
+test("the report says whether the game gave the character a surname, and still holds no name", function()
+  local A = boot({ UnitName = function() return "Secretname", "Hiddensurname" end, GetRealmName = function() return "" end,
+    WOW_PROJECT_ID = 18, WOW_PROJECT_CAMELOT = 18 })
+  local text = report(A)
+  H.truthy(text:find("Character: has a surname", 1, true), "the surname is there")
+  H.falsy(text:find("Hiddensurname", 1, true))
+  H.falsy(text:find("Secretname", 1, true))
+  local B = boot({ UnitName = function() return "Secretname" end, GetRealmName = function() return "Whitemane" end })
+  H.truthy(report(B):find("Character: no surname", 1, true), "none given")
+end)
+
 -- Errors the addon caught itself, kept for the report.
 test("an error in an event listener, a game event handler or the window's parts is kept, with where it happened", function()
   local A = boot({ geterrorhandler = function() return function() end end })

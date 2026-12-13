@@ -34,7 +34,11 @@ local function whoText(row)
   if row.loc == "warband" then return "Warband bank" end
   if row.loc == "guildbank" then return "<" .. (row.guild or "Guild") .. ">" end
   local name = row.name
-  if row.realm and multipleRealms() then name = name .. "-" .. row.realm end
+  if row.surname then
+    name = A.Inventory.DisplayName(row.name, row.realm, row.surname)
+  elseif row.realm and multipleRealms() then
+    name = name .. "-" .. row.realm
+  end
   local rec = A.db and A.db.chars[row.charKey]
   local color = rec and rec.class and RAID_CLASS_COLORS and RAID_CLASS_COLORS[rec.class]
   if color and color.colorStr then return "|c" .. color.colorStr .. name .. "|r" end

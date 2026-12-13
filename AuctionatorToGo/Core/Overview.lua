@@ -143,6 +143,10 @@ A.Bus.On("INVENTORY_UPDATED", function()
   Overview.Invalidate("top500")       -- its Own column
 end)
 A.Bus.On("WATCH_CHANGED", function() Overview.Invalidate("watchlist") end)
+A.Bus.On("MARKET_CHANGED", function()       -- the watch list and the first-seen days are another market's now
+  Overview.Invalidate("watchlist")
+  Overview.Invalidate("newfinds")
+end)
 A.Bus.On("ALERTS_CHANGED", function() Overview.Invalidate("alerts") end)
 A.Bus.On("DEPTH_UPDATED", function() Overview.RefreshDepth() end)
 -- the deal finder is worked out from all of these: the count at the lowest price, how many sell a day, and what the house keeps

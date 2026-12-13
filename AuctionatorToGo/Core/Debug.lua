@@ -159,6 +159,10 @@ function Debug.Lines()
     .. ", normalized realm " .. tostring(A.env.GetNormalizedRealmName and A.env.GetNormalizedRealmName())
     .. ", game rules " .. (rules and rules.IsGameRuleActive and A.env.Enum and A.env.Enum.GameRule and "found" or "not found")
     .. ", project " .. tostring(A.env.WOW_PROJECT_ID))
+  -- Forever characters have a surname beside the first name, which is what tells two of one first name apart (no names in the report)
+  local who = A.Tracker and A.Tracker.Identity and A.Tracker.Identity()
+  add("Character: " .. (who == nil and "not known yet" or who.surname and "has a surname (kept with the first name)"
+    or "no surname given by the game (named by its realm)"))
   add("Items priced: " .. A.Controller.pricedCount)
   add("History window: " .. A.Adapter.HistoryDays() .. " days")
   local scan = A.Adapter.LastScan(A.Controller.newestDay)
@@ -210,6 +214,7 @@ function Debug.Lines()
   local ext = 0
   for _ in pairs(A.db.history.items) do ext = ext + 1 end
   add("Items with long-term history: " .. ext)
+  for _, line in ipairs(A.Market.DebugLines()) do add(line) end
   add("Items remembered for New finds: " .. A.Discovery.Count())
   add("Items with a count at their lowest price: " .. A.Depth.Count())
   for _, line in ipairs(A.Sold.DebugLines()) do add(line) end

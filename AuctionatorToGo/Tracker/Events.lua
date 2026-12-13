@@ -27,9 +27,22 @@ end
 -- ---------------------------------------------------------------------------
 -- Identity
 -- ---------------------------------------------------------------------------
+-- WoW: Forever has no realms and gives every character two names, a first name and a surname, of which only the pair is unique in the
+-- region (two players, or two of one player's characters, may share a first name). There UnitName returns (first name, surname) where
+-- other clients return (name, realm): the second value is the surname. `surname` is that, on the Forever client only (elsewhere the
+-- second value is a realm); it is nil where the game gives none. The Warcraft wiki says so; only the client itself can confirm it.
+local FOREVER_PROJECT_ID = 18
+
+local function isForever(e)
+  local id = e.WOW_PROJECT_ID
+  return id ~= nil and id == (e.WOW_PROJECT_CAMELOT or FOREVER_PROJECT_ID)
+end
+
 function Tracker.Identity()
   local e = A.env
-  local name = e.UnitName and e.UnitName("player")
+  local name, second
+  if e.UnitFullName then name, second = e.UnitFullName("player") end
+  if not name and e.UnitName then name, second = e.UnitName("player") end
   local realm = e.GetRealmName and e.GetRealmName()
   if not name or not realm then return nil end
   local class
@@ -38,11 +51,17 @@ function Tracker.Identity()
     class = token
   end
   local faction = e.UnitFactionGroup and e.UnitFactionGroup("player")
-  return { name = name, realm = realm, class = class, faction = faction }
+  local surname = isForever(e) and type(second) == "string" and second ~= "" and second or nil
+  return { name = name, realm = realm, surname = surname, class = class, faction = faction }
 end
+
+-- False while the character's Auction House has no settled name (Tracker/Market.lua): what is looked at then would be filed under
+-- another market's, so the look is left for the next event.
+local function marketReady() return not A.Market or A.Market.Ready() end
 
 local function store(loc, counts)
   if not counts then return false end
+  if not marketReady() then return false end
   local identity = Tracker.Identity()
   if not identity then return false end
   local rec = A.Inventory.EnsureChar(identity)
@@ -89,7 +108,7 @@ local function scanGuildBank()
   if not guildName or not env.GetCurrentGuildBankTab then return end
   local tab = env.GetCurrentGuildBankTab()
   local counts = A.Inventory.ScanGuildBank(tab, env)
-  if not counts then return end
+  if not counts or not marketReady() then return end
   local identity = Tracker.Identity()
   A.Inventory.SetGuildTab(guildName .. "-" .. (identity and identity.realm or "?"), guildName, tab, counts, now())
   A.Bus.Fire("INVENTORY_UPDATED")
@@ -133,7 +152,7 @@ local function processMail(i, getHeader, getInvoice, getText, identity)
   local entry = A.Ledger.FromMail({
     subject = subject, invoice = invoice, money = money, daysLeft = daysLeft, now = now(),
     attachments = A.Inventory.MailAttachments(A.env, i),
-    char = identity and identity.name, realm = identity and identity.realm,
+    char = identity and identity.name, realm = identity and identity.realm, surname = identity and identity.surname,
     resolveName = A.Items.IDByName,
   })
   if not entry then return false, false end
@@ -142,7 +161,7 @@ local function processMail(i, getHeader, getInvoice, getText, identity)
 end
 
 function Tracker.ScanMailbox()
-  if not state.mailOpen then return end
+  if not state.mailOpen or not marketReady() then return end
   local getNum, getHeader, getInvoice, getText = mailApi()
   if not (getNum and getHeader) then return end
 
@@ -173,7 +192,7 @@ local function recordPurchase(itemID, qty, total)
   local _, status = A.Ledger.Add({
     kind = "bought", itemID = itemID, qty = qty, total = total, time = now(), source = "ah",
     approx = (total == nil) or nil,
-    char = identity and identity.name, realm = identity and identity.realm,
+    char = identity and identity.name, realm = identity and identity.realm, surname = identity and identity.surname,
   })
   if status == "added" then A.Bus.Fire("LEDGER_UPDATED") end
 end

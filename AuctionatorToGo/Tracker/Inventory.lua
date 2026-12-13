@@ -27,24 +27,43 @@ function Inventory.Init(saved)
   dirty, totals = true, nil
 end
 
+-- The characters, guild banks and warband bank are those of ONE market (Tracker/Market.lua keeps the account's others aside), so every
+-- read and write asks for the market to be the right one first.
+local function inMarket()
+  if A.Market then A.Market.Sync() end
+end
+
 function Inventory.Reset()
   db.chars, db.guilds, db.warband = {}, {}, nil
   dirty = true
+  if A.Market then A.Market.Erase("inventory") end
 end
 
-function Inventory.CharKey(name, realm) return name .. "-" .. realm end
+function Inventory.Invalidate() dirty = true end      -- Market: the stores were swapped for another market's
+
+-- "Name-Realm", or "First-Surname" on the Forever client, which has no realms (see Tracker.Identity)
+function Inventory.CharKey(name, realm, surname) return name .. "-" .. (surname or realm) end
+
+-- How a character is named to the player: "First Surname" on the Forever client, "Name-Realm" elsewhere (an empty realm is left out)
+function Inventory.DisplayName(name, realm, surname)
+  if surname then return name .. " " .. surname end
+  if realm and realm ~= "" then return name .. "-" .. realm end
+  return name
+end
 
 -- ---------------------------------------------------------------------------
 -- Characters
 -- ---------------------------------------------------------------------------
--- info = { name, realm, class, faction }
+-- info = { name, realm, surname, class, faction }
 function Inventory.EnsureChar(info)
-  local key = Inventory.CharKey(info.name, info.realm)
+  inMarket()
+  local key = Inventory.CharKey(info.name, info.realm, info.surname)
   local rec = db.chars[key]
   if not rec then
-    rec = { key = key, name = info.name, realm = info.realm, lastSeen = 0, loc = {}, stamps = {} }
+    rec = { key = key, name = info.name, realm = info.realm, surname = info.surname, lastSeen = 0, loc = {}, stamps = {} }
     db.chars[key] = rec
   end
+  rec.surname = info.surname or rec.surname
   rec.class = info.class or rec.class
   rec.faction = info.faction or rec.faction
   return rec
@@ -58,6 +77,7 @@ local function charFor(key)
 end
 
 function Inventory.Characters()
+  inMarket()
   local list = {}
   for _, rec in pairs(db.chars) do list[#list + 1] = rec end
   table.sort(list, function(a, b)
@@ -77,6 +97,7 @@ function Inventory.SetLocation(charKey, loc, counts, now)
 end
 
 function Inventory.SetGuildTab(guildKey, guildName, tab, counts, now)
+  inMarket()
   local rec = db.guilds[guildKey]
   if not rec then
     rec = { name = guildName, tabs = {}, stamps = {} }
@@ -88,6 +109,7 @@ function Inventory.SetGuildTab(guildKey, guildName, tab, counts, now)
 end
 
 function Inventory.SetWarband(counts, now)
+  inMarket()
   db.warband = { items = copyCounts(counts), stamp = now }
   dirty = true
 end
@@ -98,6 +120,7 @@ end
 -- Counts what the player owns: characters plus the warband bank. Guild bank
 -- contents belong to the guild, so they are listed but never counted.
 function Inventory.Totals()
+  inMarket()
   if not dirty and totals then return totals end
   local out = {}
   for _, rec in pairs(db.chars) do
@@ -114,12 +137,13 @@ end
 
 -- { total, rows = { {charKey, name, realm, loc, count, stamp} | {loc="warband"...} | {guild, loc="guildbank", shared=true} } }
 function Inventory.Owned(itemID)
+  inMarket()
   local rows, total = {}, 0
   for key, rec in pairs(db.chars) do
     for loc, counts in pairs(rec.loc) do
       local n = counts[itemID]
       if n and n > 0 then
-        rows[#rows + 1] = { group = 1, charKey = key, name = rec.name, realm = rec.realm, loc = loc, count = n, stamp = rec.stamps[loc] }
+        rows[#rows + 1] = { group = 1, charKey = key, name = rec.name, realm = rec.realm, surname = rec.surname, loc = loc, count = n, stamp = rec.stamps[loc] }
         total = total + n
       end
     end
@@ -149,6 +173,7 @@ function Inventory.Owned(itemID)
     if a.group == 1 then
       if a.name ~= b.name then return a.name < b.name end
       if a.realm ~= b.realm then return a.realm < b.realm end
+      if a.charKey ~= b.charKey then return (a.charKey or "") < (b.charKey or "") end      -- two of one first name (Forever)
       return (LOC_ORDER[a.loc] or 99) < (LOC_ORDER[b.loc] or 99)
     end
     return (a.guild or "") < (b.guild or "")

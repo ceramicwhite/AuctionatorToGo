@@ -20,6 +20,7 @@ function Main.InitModules(saved)
   A.Inventory.Init(A.db)
   A.History.Init(A.db)
   A.Discovery.Init(A.db)
+  A.Market.Init(A.db)
   A.Recents.Init(A.db)
   A.Depth.Init(A.db)
   A.Sold.Init(A.db)
@@ -55,10 +56,11 @@ end
 -- After every (re)load of Auctionator's data: bring in its posting history,
 -- trim old ledger entries, and snapshot long-term history for tracked items.
 function Main.OnDataReloaded()
+  A.Market.Sync()                         -- the stores below are those of the market this character is on
   A.Depth.Install()                       -- in case Auctionator made its Database some way the mixin hook did not cover
   A.Depth.Prune(A.Adapter.Today() - A.Adapter.HistoryDays())
   A.Sold.Prune()                          -- days past a week, and items nobody has looked at for as long
-  local added = A.Ledger.ImportPosting(A.Adapter)
+  local added = A.Ledger.ImportPosting(A.Adapter, Main.sessionStart)
   local keep = A.Get("ledgerKeepDays")
   local pruned = (keep and keep > 0) and A.Ledger.Prune(keep, now()) or 0
   A.Discovery.Observe(A.Controller.summaries, A.Controller.oldestDay)
@@ -83,6 +85,8 @@ function Main.SyncZygor()
 end
 
 function Main.OnLogin()
+  Main.sessionStart = now()               -- Auctionator's postings made from here on are this market's own (Ledger.ImportPosting)
+  A.Market.Sync(nil, true)                -- a login: old data waiting for this character is looked for again
   -- Asked here and not at ADDON_LOADED: the game loads addons in an order this one does not control (the old folder's name may sort
   -- after this one's), but every addon has loaded by PLAYER_LOGIN.
   Main.oldAddonRuns = type(AuctionHouseToGo_Toggle) == "function"    -- only the old addon's own code defines it

@@ -25,14 +25,28 @@ function Discovery.Init(db)
   store = db.discovery
 end
 
-function Discovery.Reset()
-  store.first, store.floor = {}, nil
+-- The first-seen days are those of ONE market (Tracker/Market.lua keeps the account's others aside): another market's prices
+-- are another Auction House's, so an item first seen there is not a find here.
+local function inMarket()
+  if A.Market then A.Market.Sync() end
 end
 
-function Discovery.FirstSeen(id) return store.first[id] end
-function Discovery.Floor() return store.floor end
+function Discovery.Reset()
+  store.first, store.floor = {}, nil
+  if A.Market then A.Market.Erase("discovery") end
+end
+
+function Discovery.FirstSeen(id)
+  inMarket()
+  return store.first[id]
+end
+function Discovery.Floor()
+  inMarket()
+  return store.floor
+end
 
 function Discovery.Count()
+  inMarket()
   local n = 0
   for _ in pairs(store.first) do n = n + 1 end
   return n
@@ -41,6 +55,7 @@ end
 -- summaries = { [itemID] = { firstDay, ... } } as Controller builds them; oldestDay is the
 -- earliest day present anywhere in Auctionator's data.
 function Discovery.Observe(summaries, oldestDay)
+  inMarket()
   if not oldestDay then return end
   if store.floor == nil then store.floor = oldestDay end
   local first = store.first
@@ -64,6 +79,7 @@ end
 -- opts.className function(class) -> readable category name
 -- Returns { rows = { {id, s, first, conf} }, seen, newCount, partial, needsHistory }.
 function Discovery.NewFinds(summaries, newestDay, opts)
+  inMarket()
   opts = opts or {}
   local result = { rows = {}, seen = 0, newCount = 0, partial = false, needsHistory = false }
   if not newestDay then return result end

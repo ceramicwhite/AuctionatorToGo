@@ -55,7 +55,7 @@ local function showTooltip(row, e)
   if e.total then GameTooltip:AddDoubleLine("Total", Fmt.Money(e.total), 0.8, 0.8, 0.8, 1, 1, 1) end
   if e.fee then GameTooltip:AddDoubleLine("Auction House cut", Fmt.Money(e.fee), 0.8, 0.8, 0.8, 1, 1, 1) end
   if e.deposit then GameTooltip:AddDoubleLine("Deposit", Fmt.Money(e.deposit), 0.8, 0.8, 0.8, 1, 1, 1) end
-  if e.char then GameTooltip:AddDoubleLine("Character", e.char .. (e.realm and ("-" .. e.realm) or ""), 0.8, 0.8, 0.8, 1, 1, 1) end
+  if e.char then GameTooltip:AddDoubleLine("Character", A.Inventory.DisplayName(e.char, e.realm, e.surname), 0.8, 0.8, 0.8, 1, 1, 1) end
   if e.source == "auctionator" then GameTooltip:AddLine("From Auctionator's posting history", 0.6, 0.6, 0.6) end
   if e.approx then GameTooltip:AddLine("Approximate: the invoice was not available", 0.95, 0.7, 0.2) end
   if e.source == "ah" and not e.confirmed then GameTooltip:AddLine("Not yet confirmed by an invoice mail", 0.6, 0.6, 0.6) end
