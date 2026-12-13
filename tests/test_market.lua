@@ -261,6 +261,32 @@ test("while the account has one market every posting is taken, as it always was"
   H.eq(A.Ledger.ImportPosting(postings(rows), NOW), 1)
 end)
 
+test("a posting row Auctionator merged across two markets gives each market only its own part", function()
+  local A = load()
+  -- Auctionator adds same-day, same-price posts of an item into one row for the whole account: the quantity grows and the time moves
+  local rows = { { itemID = 1, time = NOW - 500, price = 10, quantity = 20 } }
+  login(A, TOM, "PvP Horde")
+  H.eq(A.Ledger.ImportPosting(postings(rows), NOW - 100), 1, "the first market takes the row")
+  login(A, ANN, "PvE Alliance")
+  A.Ledger.SnapshotPostings(postings(rows))                       -- what Auctionator held when she logged in
+  rows[1].time, rows[1].quantity = NOW + 60, 25                   -- she posts 5 more at the same price the same day
+  A.Ledger.ImportPosting(postings(rows), NOW + 10)
+  local mine = A.Ledger.ForItem(1)
+  H.eq(#mine, 1)
+  H.eq(mine[1].qty, 5, "5, not the account's 25")
+  A.Ledger.ImportPosting(postings(rows), NOW + 10)
+  H.eq(A.Ledger.ForItem(1)[1].qty, 5, "and looking again changes nothing")
+  login(A, TOM, "PvP Horde")
+  A.Ledger.SnapshotPostings(postings(rows))
+  rows[1].time, rows[1].quantity = NOW + 120, 28                  -- Tom posts 3 more
+  A.Ledger.ImportPosting(postings(rows), NOW + 100)
+  A.Ledger.ImportPosting(postings(rows), NOW + 100)
+  local tom = A.Ledger.ForItem(1)
+  H.eq(#tom, 1)
+  H.eq(tom[1].qty, 23, "his 20 and his 3, none of hers")
+  H.eq(tom[1].total, 230)
+end)
+
 test("without a session start the whole history is imported, as before", function()
   local A = load()
   local rows = { { itemID = 1, time = NOW - 500, price = 10, quantity = 1 } }
