@@ -123,3 +123,7 @@ lua scripts/make-top500.lua ../AuctionatorAlmanacWeb
 ```
 
 The script reads only those two files and stops on any line it cannot read. When the website changes its list, run it here, run the tests, and release the addon; until then the addon shows the old list, which harms nothing. If the website changes how those files are written, change the script with it. Prices never travel this way: the addon prices the list from its own scans.
+
+## The community price file goes the other way too
+
+The site builds a downloadable file of the community's merged price history (and, for a logged-in player, that player's own sales, characters, watch list and alerts), which the addon loads and **shows**. It is a second contract, written from the addon's side in [`community-file.md`](community-file.md): the format, the merge rules, the sidecar and `scripts/check-community.lua` that checks the site's encoder against the addon's real decoder. The one rule that ties it to this page: **the community's prices never enter `ATG_DB`**, so nothing on this page's table can come to hold them (`tests/test_community_display.lua`). The personal part is merged into `ATG_DB` additively, the way `Ledger` and `Market` already keep it, and the entry numbers it carries are the ones this page's `ledger.entries` use.

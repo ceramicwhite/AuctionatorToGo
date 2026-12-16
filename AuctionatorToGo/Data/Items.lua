@@ -37,7 +37,12 @@ function Items.EquipToInventoryType(equipLoc)
   return INV[equipLoc]
 end
 
+-- An item only the community price file has (Core/Controller.lua sets this) is named for the list but not kept: the saved file would
+-- grow by a row for every one of them, and the game limits how many different values it may hold.
+Items.Volatile = nil
+
 local function save(v)
+  if Items.Volatile and Items.Volatile(v.id) then return end
   rows[v.id] = { v.name, v.quality, v.icon, v.class, v.sub, v.invType, v.sell, v.minLevel, v.ilvl }
 end
 
@@ -208,6 +213,7 @@ function Items.Ensure(id)
   if not v.name and not v.missing and not failed[id] and not pending[id] then
     if not tryName(v) then enqueue(id) end
   end
+  if rows and rows[id] == nil and (v.class ~= nil or v.name ~= nil) then save(v) end    -- (an item that was only the community's and is now the player's)
   return v
 end
 

@@ -23,7 +23,8 @@ Controller.state = defaults()
 Controller.ready = false
 Controller.ids, Controller.results, Controller.summaries = {}, {}, {}
 Controller.newestDay, Controller.oldestDay = nil, nil
-Controller.pricedCount = 0
+Controller.pricedCount = 0      -- items the player's own prices cover
+Controller.communityCount = 0   -- items only the community price file covers (Data/Community.lua): shown, never kept
 
 local index
 local tree
@@ -91,15 +92,35 @@ local function context()
   return { info = Controller.Info, summary = Controller.Summary, owned = Controller.Owned, depth = Controller.Depth }
 end
 
-local function liveSeries(id)
+-- The series shown for an item, the player's own series alone (nil when there is none) and whether the last price shown is the
+-- community price file's: Adapter.DisplaySeries, which adds that file's days to the player's.
+local function displaySeries(id)
   local item = index and index.items[id]
   if not item then return nil end
-  return A.Adapter.GetSeries(item.base or item.keys[1])
+  return A.Adapter.DisplaySeries(item.base or item.keys[1])
+end
+
+-- The price of the player's own scans for an item, whatever the community price file says (nil when the player has none): for what is
+-- saved about the item, like the price on the watch list.
+function Controller.OwnPriceOf(id)
+  local s = Controller.summaries[id]
+  if not s then return nil end
+  if not s.community then return s.last end
+  local item = index and index.items[id]
+  local own = item and A.Adapter.GetSeries(item.base or item.keys[1])
+  local newest = own and own.days[#own.days]
+  return own and (own.last or (newest and newest.low)) or nil
+end
+
+-- An item only the community price file has is named for the list but not kept in the saved item facts (Data/Items.lua).
+A.Items.Volatile = function(id)
+  local item = index and index.items[id]
+  return item ~= nil and not item.own
 end
 
 -- { live, ext, merged }: Auctionator's current window, Auctionator To Go's longer history, and both combined.
 function Controller.Series(id)
-  local live = liveSeries(id)
+  local live = displaySeries(id)
   local ext = A.History.Series(id)
   if not live and not ext then return nil end
   return { live = live, ext = ext, merged = A.Stats.Merge(ext, live) }
@@ -246,6 +267,7 @@ function Controller.Reload()
   generation = generation + 1
   local gen = generation
   Controller.summaries, Controller.newestDay, Controller.oldestDay, Controller.pricedCount = {}, nil, nil, 0
+  Controller.communityCount = 0
   Controller.InvalidateOrder()
 
   if not A.Adapter.IsReady() then
@@ -275,16 +297,24 @@ function Controller.Reload()
     local first = (i == 1)
     i = A.RunBudgeted(i, #ids, CHUNK, BUDGET_MS, function(k)
       local id = ids[k]
-      local s = A.Stats.Summarize(liveSeries(id), today)
+      local series, own, tookLast = displaySeries(id)
+      local s = A.Stats.Summarize(series, today)
       if s then
-        Controller.pricedCount = Controller.pricedCount + 1
+        if series ~= own then          -- the community price file added to it, or is all there is
+          s.community, s.communityPrice = true, tookLast or nil
+          local days = own and own.days
+          if days and #days > 0 then s.ownFirst, s.ownLast = days[1].day, days[#days].day end
+        end
+        if own then
+          Controller.pricedCount = Controller.pricedCount + 1
+        else
+          Controller.communityCount = Controller.communityCount + 1
+        end
         Controller.summaries[id] = s
-        if s.lastDay and (not Controller.newestDay or s.lastDay > Controller.newestDay) then
-          Controller.newestDay = s.lastDay
-        end
-        if s.firstDay and (not Controller.oldestDay or s.firstDay < Controller.oldestDay) then
-          Controller.oldestDay = s.firstDay
-        end
+        -- the newest and oldest day are the player's own: they say what the player's scans cover (the status, the first-seen days)
+        local first, last = A.Stats.OwnDays(s)
+        if last and (not Controller.newestDay or last > Controller.newestDay) then Controller.newestDay = last end
+        if first and (not Controller.oldestDay or first < Controller.oldestDay) then Controller.oldestDay = first end
       end
     end)
     if i <= #ids then

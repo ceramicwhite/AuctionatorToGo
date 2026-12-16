@@ -1,0 +1,161 @@
+{
+  "format": 1,
+  "generated": 1800000000,
+  "markets": {
+    "PvE Alliance": {
+      "absent": ["19020", "gr:15001:of the Bear"],
+      "count": 1,
+      "series": {
+        "6948": {
+          "days": [
+            [2182, 1, 1, 9]
+          ],
+          "last": 1,
+          "lastDay": 2182
+        }
+      }
+    },
+    "PvP Horde": {
+      "absent": ["19020", "gr:15001:of the Bear"],
+      "count": 5,
+      "series": {
+        "19019": {
+          "days": [
+            [2181, 100, 100, 5],
+            [2182, 90, 120, null]
+          ],
+          "last": 95,
+          "lastDay": 2182
+        },
+        "2589": {
+          "days": [
+            [2180, 30, 31, 0],
+            [2181, 30, 30, null],
+            [2184, 33, 90, 0]
+          ],
+          "last": 40,
+          "lastDay": 2185
+        },
+        "g:19019:60": {
+          "days": [
+            [2182, 5200000, 5200000, 0]
+          ],
+          "last": 5200000,
+          "lastDay": 2182
+        },
+        "gr:15001:of the Eagle": {
+          "days": [
+            [2180, 900, 900, 3],
+            [2182, 950, 1000, 3]
+          ],
+          "last": null,
+          "lastDay": 2182
+        },
+        "gr:15002:of % ] the\nEagle": {
+          "days": [
+            [2183, 1500000000000, 1500000000000, 1]
+          ],
+          "last": 1500000000000,
+          "lastDay": 2183
+        }
+      }
+    }
+  },
+  "personal": {
+    "PvP Horde": {
+      "alerts": [
+        [2589, 20, 90, "below"],
+        [19019, null, 6000000]
+      ],
+      "chars": [
+        {
+          "class": "MAGE",
+          "faction": "Horde",
+          "key": "Tom-Lee",
+          "lastSeen": 1799999900,
+          "name": "Tom",
+          "places": [
+            {
+              "items": [
+                [2589, 40],
+                [6948, 1]
+              ],
+              "place": "bags",
+              "stamp": 1799999880
+            },
+            {
+              "items": [],
+              "place": "bank",
+              "stamp": 1799999100
+            }
+          ],
+          "surname": "Lee"
+        }
+      ],
+      "first": [
+        [2589, 2100],
+        [6948, 2150]
+      ],
+      "floor": 2050,
+      "guilds": [
+        {
+          "key": "Guild-1",
+          "name": "The Crew",
+          "places": [
+            {
+              "items": [
+                [2589, 200]
+              ],
+              "place": "1",
+              "stamp": 1799999940
+            }
+          ]
+        }
+      ],
+      "ledger": [
+        {
+          "char": "Tom",
+          "confirmed": true,
+          "fee": 400,
+          "id": 7,
+          "itemID": 2589,
+          "itemName": "Linen Cloth",
+          "kind": "sold",
+          "mailSig": "sold|2589|20|8000|Ann",
+          "mailTime": 1799994900,
+          "party": "Ann",
+          "qty": 20,
+          "source": "mail",
+          "surname": "Lee",
+          "time": 1799995000,
+          "total": 8000,
+          "unit": 400
+        },
+        {
+          "approx": true,
+          "char": "Tom",
+          "deposit": 30,
+          "id": 8,
+          "itemID": 19019,
+          "itemName": "Thunderfury\tBlessed Blade",
+          "kind": "posted",
+          "postKey": "k8",
+          "qty": 1,
+          "source": "ah",
+          "surname": "Lee",
+          "time": 1799996000,
+          "total": 5200000
+        }
+      ],
+      "warband": {
+        "items": [
+          [6948, 3]
+        ],
+        "stamp": 1799999930
+      },
+      "watched": [
+        [2589, 35, 2184, 1799999997]
+      ]
+    }
+  }
+}

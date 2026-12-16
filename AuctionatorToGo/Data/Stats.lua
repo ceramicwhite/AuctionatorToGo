@@ -96,6 +96,13 @@ function Stats.Summarize(series, todayDay)
   return s
 end
 
+-- The first and last day of the player's OWN prices behind a summary: its own days, unless the community price file's days were added
+-- to it (`community`), when the controller kept the player's own (nil for an item the player has no prices for).
+function Stats.OwnDays(s)
+  if s.community then return s.ownFirst, s.ownLast end
+  return s.firstDay, s.lastDay
+end
+
 -- Combine extended history (Auctionator To Go's own snapshots) with Auctionator's live
 -- window. Live data wins where both have the same day.
 function Stats.Merge(ext, live)

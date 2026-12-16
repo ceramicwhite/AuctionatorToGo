@@ -185,7 +185,7 @@ function TabHistory.Update(view, id, wantKey)
   local series
   view.versioned = view.variantKey ~= nil and view.variantKey ~= baseKey
   if view.versioned then
-    series = A.Adapter.GetSeries(view.variantKey)
+    series = A.Adapter.DisplaySeries(view.variantKey)
   else
     series = all and all.merged
   end

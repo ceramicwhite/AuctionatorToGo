@@ -57,6 +57,10 @@ end
 -- trim old ledger entries, and snapshot long-term history for tracked items.
 function Main.OnDataReloaded()
   A.Market.Sync()                         -- the stores below are those of the market this character is on
+  do                                      -- the player's own sales, characters and watch list from the community price file, if it has them
+    local ok, err = pcall(A.CommunityMerge.Run)
+    if not ok and A.LogError then A.LogError("CommunityMerge.Run", err) end
+  end
   A.Depth.Install()                       -- in case Auctionator made its Database some way the mixin hook did not cover
   A.Depth.Prune(A.Adapter.Today() - A.Adapter.HistoryDays())
   A.Sold.Prune()                          -- days past a week, and items nobody has looked at for as long
