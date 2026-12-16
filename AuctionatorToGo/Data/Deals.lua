@@ -65,7 +65,7 @@ end
 -- The deal an item is, or nil. `s` is its summary (Data/Stats.lua, with its price in `last`); extra: vendor (copper a vendor
 -- pays), units (how many are at the lowest price), rate (how many sell a day).
 function Deals.Evaluate(s, extra)
-  if type(s) ~= "table" then return nil end
+  if type(s) ~= "table" or s.communityPrice then return nil end      -- (a price that is the community file's is not one this player saw)
   extra = type(extra) == "table" and extra or {}
   local price = s.last
   if not isPrice(price) then return nil end

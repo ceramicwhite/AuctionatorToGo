@@ -207,7 +207,7 @@ function Detail.ToggleWatch(id)
     A.History.Watch(id, false)
     A.Print("Stopped watching " .. link .. ".")
   else
-    A.History.Watch(id, true, { price = Ct.PriceOf(id), day = Ct.Today(), time = (time and time()) or nil })
+    A.History.Watch(id, true, { price = Ct.OwnPriceOf(id), day = Ct.Today(), time = (time and time()) or nil })
     A.Print("Watching " .. link .. ". It is on the Watchlist on your Overview now, and Auctionator To Go keeps its "
       .. "price history for months, well past the few weeks a scan keeps.")
   end
