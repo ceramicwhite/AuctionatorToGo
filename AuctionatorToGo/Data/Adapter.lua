@@ -178,7 +178,9 @@ function Adapter.ParseKey(key)
 end
 
 -- Every price key there is data for, once each, in no order: Auctionator's, and any the extra sources have added (the optional
--- Zygor scan and this addon's own scan). Nothing while Auctionator is installed but its database is not loaded yet.
+-- Zygor scan and this addon's own scan). Nothing while Auctionator is installed but its database is not loaded yet. These are the
+-- player's OWN prices: what is saved or sent (Core/Export.lua, Tracker/History.lua, the scan counts) reads these and GetSeries,
+-- never the display-only ones below.
 function Adapter.Keys()
   local out, seen = {}, {}
   local realm = Adapter.RealmData()
@@ -200,10 +202,31 @@ function Adapter.Keys()
   return out
 end
 
--- index.items[itemID] = { keys = {base first, then variants sorted}, base = "123"|nil }
+-- The keys to SHOW: the player's own and, after them, the ones only the community price file has (Data/Community.lua), once each.
+-- Also how many of them are the player's own (the first ones). Only what is displayed asks this, never what is saved.
+function Adapter.DisplayKeys()
+  local out = Adapter.Keys()
+  local ownCount = #out
+  local community = A.Community
+  if community then
+    local seen = {}
+    for _, key in ipairs(out) do seen[key] = true end
+    for _, key in ipairs(community.Keys()) do
+      if not seen[key] and Adapter.ParseKey(key) then
+        out[#out + 1] = key
+        seen[key] = true
+      end
+    end
+  end
+  return out, ownCount
+end
+
+-- index.items[itemID] = { keys = {base first, then variants sorted}, base = "123"|nil, own = true when the player's own prices have
+-- one of its keys (an item with none is one only the community price file knows) }. For the item list, so it is the display keys.
 function Adapter.BuildIndex()
   local index = { items = {}, count = 0 }
-  for _, key in ipairs(Adapter.Keys()) do
+  local keys, ownCount = Adapter.DisplayKeys()
+  for i, key in ipairs(keys) do
     local id, variant = Adapter.ParseKey(key)
     local item = index.items[id]
     if not item then
@@ -211,6 +234,7 @@ function Adapter.BuildIndex()
       index.items[id] = item
       index.count = index.count + 1
     end
+    if i <= ownCount then item.own = true end
     item.keys[#item.keys + 1] = key
     if not variant then item.base = key end
   end
@@ -272,6 +296,7 @@ local function auctionatorSeries(key)
 end
 
 local function lastDayOf(series)
+  if series.lastDay then return series.lastDay end          -- (the community price file says the day of its last price)
   local d = series.days[#series.days]
   return d and d.day or -1
 end
@@ -289,7 +314,7 @@ end
 -- Two series of one key as one: what has been merged so far and one more source's. A day both have takes the lowest low, the
 -- highest high and the larger quantity, which is what a second scan on a day does to Auctionator's own record. The last price is
 -- the one with the later day; on the same day, the one from the scan that was made last (`extraNewer`: the source's scan was
--- made after the newest of the scans behind `own`). Auctionator keeps no time per item, only for its scans as a whole, so a
+-- made after the newest of the scans behind `own`), and the second thing returned says whether it was the source's. Auctionator keeps no time per item, only for its scans as a whole, so a
 -- browse scan that did not cover this item still counts as later than Zygor's scan of it: the tie can then go to the older
 -- price of the two. That needs a same-day tie and a partial scan, and costs hours, not days.
 local function merge(own, extra, extraNewer)
@@ -309,14 +334,12 @@ local function merge(own, extra, extraNewer)
   table.sort(order)
   local days = {}
   for i, day in ipairs(order) do days[i] = byDay[day] end
-  local last = own.last
+  local last, took = own.last, false
   local ownDay, extraDay = lastDayOf(own), lastDayOf(extra)
-  if last == nil or extraDay > ownDay then
-    last = extra.last
-  elseif extraDay == ownDay and extraNewer then          -- the same day: whichever scan was made last
-    last = extra.last
+  if last == nil or extraDay > ownDay or (extraDay == ownDay and extraNewer) then    -- (the same day: whichever scan was made last)
+    if extra.last ~= nil or last == nil then last, took = extra.last, extra.last ~= nil end
   end
-  return { key = own.key, last = last, days = days }
+  return { key = own.key, last = last, days = days }, took
 end
 
 -- The newest day Auctionator itself has a price for the key (Zygor's days not counted), or nil.
@@ -332,8 +355,9 @@ function Adapter.OwnLastDay(key)
   return newest
 end
 
--- Auctionator's series for the key, with the days of each extra source (Zygor's, this addon's own scan) merged in where it has any.
-function Adapter.GetSeries(key)
+-- Auctionator's series for the key, with the days of each extra source (Zygor's, this addon's own scan) merged in where it has any, and
+-- when the newest scan behind it was made.
+local function ownSeries(key)
   local series = auctionatorSeries(key)
   local when = series and (Adapter.OwnScanTime() or 0) or 0    -- when the newest scan behind `series` was made
   for _, name in ipairs(SOURCES) do               -- (not Adapter.Sources(): this runs once per item, tens of thousands of times)
@@ -341,11 +365,30 @@ function Adapter.GetSeries(key)
     local extra = source and source.Series(key)
     if extra then
       local at = source.LastScan() or 0
-      series = series and merge(series, extra, at > when) or extra
+      series = series and (merge(series, extra, at > when)) or extra
       when = math.max(when, at)
     end
   end
-  return series
+  return series, when
+end
+
+-- The player's OWN series for the key (see Keys): what the saved-file copy and the long-term history are made of.
+function Adapter.GetSeries(key)
+  return (ownSeries(key))
+end
+
+-- The series to SHOW for the key: the player's own with the community price file's days merged in (the same day-by-day rule as the
+-- extra sources: the lowest low, the highest high, the larger quantity), and the last price of whichever is of a later day.
+-- Returns it, the player's own series alone (nil when the player has none) and whether the last price shown is the community's.
+-- Nothing that is saved or sent may call this: tests/test_community_display.lua fences who does.
+function Adapter.DisplaySeries(key)
+  local own, when = ownSeries(key)
+  local community = A.Community
+  local extra = community and community.Series(key)
+  if not extra then return own, own, false end
+  if not own then return extra, nil, true end
+  local merged, took = merge(own, extra, (community.LastScan() or 0) > when)
+  return merged, own, took
 end
 
 -- ---------------------------------------------------------------------------

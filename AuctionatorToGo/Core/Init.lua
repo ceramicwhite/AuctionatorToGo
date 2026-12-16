@@ -4,6 +4,10 @@ A.name = ADDON
 A.env = A.env or _G
 A.DB_VERSION = 3
 
+-- What the game's clock and memory read when the first file ran: the community price file loads a few files later and Data/Community.lua
+-- subtracts these, so /atg debug can say what loading it cost in the game itself (no stand-in can tell that).
+A.loadClock = { ms = A.env.debugprofilestop and A.env.debugprofilestop(), kb = collectgarbage and collectgarbage("count") }
+
 -- ---------------------------------------------------------------------------
 -- Internal pub/sub. Listeners are isolated: one failing listener never stops
 -- the others, and the error is surfaced through the game's error handler.
@@ -105,6 +109,7 @@ function A.NewDB()
     -- account's other markets wait whole in `others[market]`, in the same shape, and `unplaced` holds old data of characters not known
     -- to be on the market that is on (Tracker/Market.lua)
     others = {},
+    community = {},             -- the community price file (Data/Community.lua, Tracker/CommunityMerge.lua): merged = when the newest file whose own-data part was merged was made
     discovery = { first = {} },   -- [itemID] = the first scan day Auctionator To Go saw it; floor = first day of data
     recents = { entries = {}, seq = 0, head = "" },   -- searches made here and in Auctionator, newest first by seq (see Data/Recents.lua)
     depth = { realms = {} },    -- [realm][Auctionator key] = "lowest unit price,count at it,count in all,day" (Data/Depth.lua)

@@ -12,6 +12,8 @@
 
 Core\Init.lua
 Core\Format.lua
+Community.lua
+Data\Community.lua
 Data\Fees.lua
 Data\Adapter.lua
 Data\Zygor.lua
@@ -32,6 +34,7 @@ Tracker\Ledger.lua
 Tracker\Inventory.lua
 Tracker\History.lua
 Tracker\Market.lua
+Tracker\CommunityMerge.lua
 Tracker\Events.lua
 Core\Controller.lua
 Core\Overview.lua
