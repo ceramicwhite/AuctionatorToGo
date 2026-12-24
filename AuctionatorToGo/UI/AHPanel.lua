@@ -1,7 +1,7 @@
 local ADDON, A = ...
 
 -- The panel beside the game's Auction House: the item view the window has on its right (UI/Detail.lua: the item's name, its prices,
--- and the Price History, My Activity and Where I Own It tabs), attached to the Auction House's right edge while an item is
+-- and the History, Activity, Owned and Other AHs tabs), attached to the Auction House's right edge while an item is
 -- clicked there. It has an x at its top right, and an option turns it off.
 --
 -- It is held on the Auction House's right edge (on its left when there is no room on the right), or, with the "attached" option

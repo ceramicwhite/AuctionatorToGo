@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.11.0
+
+- **A new Other AHs tab shows what an item costs on your other Auction Houses.** Pick an item and open the tab: each of your other rulesets and factions you have scanned is listed, cheapest first, with the lowest price, how many were listed and how long ago it was seen. It reads what Auctionator already saves for them and changes nothing. For gear it is the lowest over all versions.
+- **The item view's tabs have shorter names** (History, Activity, Owned, Other AHs) so all four fit the panel beside the Auction House.
+
 ## 2.10.0
 
 - **The addon can show a community price file.** A file named `Community.lua`, saved over the empty one in the addon's folder, adds other players' price history for your Auction House to the item list, the price graph and the tooltip. It is for showing only: those prices are never saved with yours, and never count as your own scans, price alerts or deals. A logged-in download can also bring back your own sales, inventory, watch list and price alerts; it only adds what is missing and never replaces what you have. An update of the addon puts the empty file back, so save the file again after updating. The download is not offered yet; this version is ready for it.

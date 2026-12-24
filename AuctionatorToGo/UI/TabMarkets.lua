@@ -12,6 +12,8 @@ local ROW_HEIGHT = 20
 local EMPTY = "No price for this item on another Auction House yet. Log in on a character there and scan it once; "
   .. "its prices then show here on every character."
 
+local READING = "Reading your other Auction Houses..."
+
 local function seen(row)
   if not row.age then return "—" end
   return row.age <= 0 and "today" or (row.age .. "d ago")
@@ -44,12 +46,18 @@ function TabMarkets.Build(parent)
   return view
 end
 
+-- The item's plain key holds every version's auctions, so it is the one looked up: the lowest over all item levels and suffixes.
 function TabMarkets.Update(view, id)
   view.itemID = id
-  -- the item's plain key holds every version's auctions; an item with no plain key is looked up by its first version
-  local rows = A.Adapter.OtherMarkets(tostring(id))
-  local version = A.Controller.Variants(id)[1]
-  if #rows == 0 and version and version ~= tostring(id) then rows = A.Adapter.OtherMarkets(version) end
+  local rows, pending = A.Adapter.OtherMarkets(tostring(id))
   view.table:SetData(rows)
+  view.empty:SetText(pending and READING or EMPTY)
   view.empty:SetShown(#rows == 0)
+  if pending and not view.waiting then          -- one more market each frame, for whatever item is shown by then
+    view.waiting = true
+    A.After(0, function()
+      view.waiting = false
+      TabMarkets.Update(view, view.itemID)
+    end)
+  end
 end
