@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.10.0
+
+- **The addon can show a community price file.** A file named `Community.lua`, saved over the empty one in the addon's folder, adds other players' price history for your Auction House to the item list, the price graph and the tooltip. It is for showing only: those prices are never saved with yours, and never count as your own scans, price alerts or deals. A logged-in download can also bring back your own sales, inventory, watch list and price alerts; it only adds what is missing and never replaces what you have. An update of the addon puts the empty file back, so save the file again after updating. The download is not offered yet; this version is ready for it.
+- **`/atg debug` says whether a community file is loaded, and how long it took to load.**
+
 ## 2.9.0
 
 - **A one-time notice asks you to share your saved file, and Options has a button for it.** The first time you log in on this version, a few seconds after the loading screen, a small window says where your saved file is (`AuctionatorToGo.lua`, in your account's `SavedVariables` folder, which the game writes when you log out or type `/reload`) and gives the address of the community price site that takes it, in a box you can select and copy (an addon cannot open a web page). It has one **Dismiss** button (the x and Esc close it too), does not take the keyboard, and does not come back by itself. Options > *Saved file* has a button that shows it again whenever you want.
