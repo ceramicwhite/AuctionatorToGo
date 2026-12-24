@@ -221,7 +221,7 @@ function Adapter.DisplayKeys()
   return out, ownCount
 end
 
--- index.items[itemID] = { keys = {base first, then variants sorted}, base = "123"|nil, own = true when the player's own prices have
+-- index.items[itemID] = { keys = {base first, then variants sorted}, base = "123"|nil, main = the player's own representative key|nil, own = true when the player's own prices have
 -- one of its keys (an item with none is one only the community price file knows) }. For the item list, so it is the display keys.
 function Adapter.BuildIndex()
   local index = { items = {}, count = 0 }
@@ -234,11 +234,18 @@ function Adapter.BuildIndex()
       index.items[id] = item
       index.count = index.count + 1
     end
-    if i <= ownCount then item.own = true end
+    if i <= ownCount then
+      item.own = true
+      if not variant then item.ownBase = key
+      elseif not item.ownVariant or key < item.ownVariant then item.ownVariant = key end
+    end
     item.keys[#item.keys + 1] = key
     if not variant then item.base = key end
   end
   for _, item in pairs(index.items) do
+    -- the key the item is shown and judged by: the player's own where there is one, so that a plain item only the community has
+    -- never takes the place of a version the player has seen
+    item.main = item.ownBase or item.ownVariant
     if #item.keys > 1 then
       local base = item.base
       table.sort(item.keys, function(a, b)
@@ -377,6 +384,14 @@ function Adapter.GetSeries(key)
   return (ownSeries(key))
 end
 
+-- A series whose last price is missing has its newest day's low as its price (as Data/Stats.lua reads it); made explicit so that
+-- merging can tell whose price is newer.
+local function priced(series)
+  local newest = series.days[#series.days]
+  if series.last ~= nil or not newest then return series end
+  return { key = series.key, last = newest.low, lastDay = series.lastDay, days = series.days }
+end
+
 -- The series to SHOW for the key: the player's own with the community price file's days merged in (the same day-by-day rule as the
 -- extra sources: the lowest low, the highest high, the larger quantity), and the last price of whichever is of a later day.
 -- Returns it, the player's own series alone (nil when the player has none) and whether the last price shown is the community's.
@@ -387,7 +402,9 @@ function Adapter.DisplaySeries(key)
   local extra = community and community.Series(key)
   if not extra then return own, own, false end
   if not own then return extra, nil, true end
-  local merged, took = merge(own, extra, (community.LastScan() or 0) > when)
+  local mine, theirs = priced(own), priced(extra)
+  local merged, took = merge(mine, theirs, (community.LastScan() or 0) > when)
+  merged.lastDay = lastDayOf(took and theirs or mine)    -- the day the price shown was seen
   return merged, own, took
 end
 
