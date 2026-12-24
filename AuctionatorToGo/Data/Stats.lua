@@ -49,7 +49,7 @@ function Stats.Summarize(series, todayDay)
     s.qty = newest.qty
     s.lastDay = newest.day
     s.firstDay = days[1].day
-    if todayDay then s.ageDays = todayDay - newest.day end
+    if todayDay then s.ageDays = todayDay - (series.lastDay or newest.day) end    -- (a community price says when it was seen)
 
     if n >= 2 and days[n - 1].low > 0 then
       s.change1d = last / days[n - 1].low - 1

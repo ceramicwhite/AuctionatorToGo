@@ -75,7 +75,7 @@ function Controller.Depth(id)
   local s = Controller.summaries[id]
   if not s then return nil, nil, false end
   local item = index and index.items[id]
-  local key = item and (item.base or item.keys[1])
+  local key = item and (item.main or item.base or item.keys[1])
   if key then
     local price, atLow, total = A.Depth.Get(key)
     if price and price == s.last then return total, atLow, true end
@@ -97,7 +97,7 @@ end
 local function displaySeries(id)
   local item = index and index.items[id]
   if not item then return nil end
-  return A.Adapter.DisplaySeries(item.base or item.keys[1])
+  return A.Adapter.DisplaySeries(item.main or item.base or item.keys[1])
 end
 
 -- The price of the player's own scans for an item, whatever the community price file says (nil when the player has none): for what is
@@ -107,7 +107,7 @@ function Controller.OwnPriceOf(id)
   if not s then return nil end
   if not s.community then return s.last end
   local item = index and index.items[id]
-  local own = item and A.Adapter.GetSeries(item.base or item.keys[1])
+  local own = item and A.Adapter.GetSeries(item.main or item.base or item.keys[1])
   local newest = own and own.days[#own.days]
   return own and (own.last or (newest and newest.low)) or nil
 end

@@ -110,6 +110,34 @@ test("a community-only item has no series of the player's, and one when shown", 
   H.eq(#shown.days, 6)
 end)
 
+test("an item the player has only as a version keeps its own price, counts and watch price when the file has the plain item", function()
+  local A = boot(file({ list = { { key = "15001", last = sent(910), days = rows(1000, 1006) } } }))
+  local s = A.Controller.Summary(15001)
+  H.eq(s.last, 900, "the player's version stays the one shown")
+  H.eq(s.community, nil)
+  H.eq(A.Controller.pricedCount, 5)
+  H.eq(A.Controller.OwnPriceOf(15001), 900)
+end)
+
+test("a community day with no last price gives its low as the price when it is the newer one, and not otherwise", function()
+  local A = boot(file({ list = { { key = "10620", days = { { day = 1006, low = sent(1), high = sent(2) } } } } }))
+  local s = A.Controller.Summary(10620)
+  H.eq(s.last, sent(1))
+  H.eq(s.communityPrice, true)
+  local B = boot(file({ list = { { key = "10620", days = { { day = 1001, low = sent(1), high = sent(2) } } } } }))
+  H.eq(B.Controller.Summary(10620).last, 4810)
+  H.eq(B.Controller.Summary(10620).communityPrice, nil)
+end)
+
+test("a community price is as old as the day the file says it was last seen, not as the last day of its history", function()
+  local A = boot(file({ list = {
+    { key = "20001", last = sent(902), lastDay = 1000, days = rows(1000, 1005) },
+    { key = "10620", last = sent(903), lastDay = 1006, days = rows(1006, 1008) },
+  } }))
+  H.eq(A.Controller.Summary(20001).ageDays, 5)
+  H.eq(A.Controller.Summary(10620).ageDays, -1, "an item both know: the chosen price's own day, not the history's last (1008)")
+end)
+
 test("the community file is not a scan: the time of the last scan does not move", function()
   local A = boot(file())
   H.eq(A.Adapter.LastScan().time, Fx.NOW - 7200)
