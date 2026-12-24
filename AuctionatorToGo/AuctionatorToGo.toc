@@ -53,6 +53,7 @@ UI\Graph.lua
 UI\TabHistory.lua
 UI\TabActivity.lua
 UI\TabOwned.lua
+UI\TabMarkets.lua
 UI\Detail.lua
 UI\Home.lua
 UI\Settings.lua

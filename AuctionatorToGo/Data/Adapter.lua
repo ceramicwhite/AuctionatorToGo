@@ -272,8 +272,8 @@ end
 -- Auctionator only stores "l" on days where the low differs from "h", so the
 -- daily low is l[day] or h[day]. "a" is missing in databases from before
 -- December 2020.
-local function auctionatorSeries(key)
-  local realm = Adapter.RealmData()
+local function auctionatorSeries(key, data)
+  local realm = data or Adapter.RealmData()
   local entry = realm and realm[key]
   if type(entry) ~= "table" then return nil end
 
@@ -406,6 +406,72 @@ function Adapter.DisplaySeries(key)
   local merged, took = merge(mine, theirs, (community.LastScan() or 0) > when)
   merged.lastDay = lastDayOf(took and theirs or mine)    -- the day the price shown was seen
   return merged, own, took
+end
+
+-- ---------------------------------------------------------------------------
+-- The other Auction Houses
+-- ---------------------------------------------------------------------------
+local unpacked = {}          -- [market] = { raw = the string it came from, data = table|false }: kept for the session, never saved
+
+-- Auctionator keeps every market in one saved table, the ones not being played packed as CBOR strings. They are unpacked into a
+-- table of our own: Auctionator's is never written to.
+local function marketData(market, raw)
+  if type(raw) ~= "string" then return type(raw) == "table" and raw or nil end
+  local hit = unpacked[market]
+  if not hit or hit.raw ~= raw then
+    local env, ok, data = E(), false, nil
+    if env.C_EncodingUtil then
+      ok, data = pcall(env.C_EncodingUtil.DeserializeCBOR, raw)
+    elseif env.LibStub then
+      ok, data = pcall(function() return env.LibStub("LibCBOR-1.0"):Deserialize(raw) end)
+    end
+    hit = { raw = raw, data = ok and type(data) == "table" and data or false }
+    unpacked[market] = hit
+  end
+  return hit.data or nil
+end
+
+-- How many markets but the one being played are on file (for /atg debug; nothing is unpacked).
+function Adapter.OtherMarketCount()
+  local here, seen, n = Adapter.SettledRealm(), {}, 0
+  local function count(market)
+    if market and market ~= here and market ~= "__dbversion" and not seen[market] then seen[market], n = true, n + 1 end
+  end
+  for market in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do count(market) end
+  local scan = A.db and A.db.scan
+  for bucket in pairs(type(scan) == "table" and type(scan.realms) == "table" and scan.realms or {}) do
+    count(type(bucket) == "string" and bucket:match("^.- %- (.+)$") or nil)
+  end
+  return n
+end
+
+-- What the key cost on every market but the one being played, cheapest first: { { market, price, qty, age (days), day } }, from
+-- Auctionator's database and this addon's own scans (the later day where both have a market).
+function Adapter.OtherMarkets(key)
+  local here, today, found = Adapter.SettledRealm(), Adapter.Today(), {}
+  if not here then return {} end
+  local function add(market, series)
+    local s = series and A.Stats.Summarize(series, today)
+    if not s or not s.lastDay then return end
+    if not found[market] or s.lastDay > found[market].day then
+      found[market] = { market = market, price = s.last, qty = s.qty, age = s.ageDays, day = s.lastDay }
+    end
+  end
+  for market, raw in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do
+    if market ~= here and market ~= "__dbversion" then
+      local data = marketData(market, raw)
+      if data then add(market, auctionatorSeries(key, data)) end
+    end
+  end
+  local scan = A.db and A.db.scan
+  for bucket, items in pairs(type(scan) == "table" and type(scan.realms) == "table" and scan.realms or {}) do
+    local market = type(bucket) == "string" and bucket:match("^.- %- (.+)$")
+    if market and market ~= here and type(items) == "table" and items[key] then add(market, A.Export.Unpack(items[key])) end
+  end
+  local out = {}
+  for _, row in pairs(found) do out[#out + 1] = row end
+  table.sort(out, function(a, b) if a.price ~= b.price then return a.price < b.price end return a.market < b.market end)
+  return out
 end
 
 -- ---------------------------------------------------------------------------

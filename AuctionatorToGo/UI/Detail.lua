@@ -28,9 +28,10 @@ local STATS = {
 }
 
 local TABS = {
-  { key = "history", label = "Price History" },
-  { key = "activity", label = "My Activity" },
-  { key = "owned", label = "Where I Own It" },
+  { key = "history", label = "History" },          -- (short: four tabs share the 300-wide panel)
+  { key = "activity", label = "Activity" },
+  { key = "owned", label = "Owned" },
+  { key = "markets", label = "Other AHs" },
 }
 
 local DASH = "—"
@@ -153,10 +154,11 @@ local tabUpdaters = {
   end,
   activity = function(iv, id) A.UI.TabActivity.Update(iv.activity, id) end,
   owned = function(iv, id) A.UI.TabOwned.Update(iv.owned, id) end,
+  markets = function(iv, id) A.UI.TabMarkets.Update(iv.markets, id) end,
 }
 
 local function showTab(iv, key)
-  for k, view in pairs({ history = iv.history, activity = iv.activity, owned = iv.owned }) do
+  for k, view in pairs({ history = iv.history, activity = iv.activity, owned = iv.owned, markets = iv.markets }) do
     view:SetShown(k == key)
   end
   local id = iv.getItem()
@@ -381,6 +383,7 @@ function Detail.NewView(parent, opts)
   iv.history = A.UI.TabHistory.Build(iv.content)
   iv.activity = A.UI.TabActivity.Build(iv.content)
   iv.owned = A.UI.TabOwned.Build(iv.content)
+  iv.markets = A.UI.TabMarkets.Build(iv.content)
   iv.tabs:Select("history")
   iv.dirty = true
   views[#views + 1] = iv
