@@ -61,3 +61,49 @@ test("the item view has the tab, lists the markets and says so when there are no
   env.C_Timer.flush()
   H.truthy(iv.markets.empty:IsShown())
 end)
+
+test("a market with a last price and no daily history is listed, its age unknown", function()
+  local A = boot({ ["PvP Horde"] = { ["12359"] = { m = 9000, h = {}, l = {}, a = {} } } })
+  local rows = A.Adapter.OtherMarkets("12359")
+  H.eq(#rows, 1)
+  H.eq(rows[1].price, 9000)
+  H.eq(rows[1].age, nil)
+end)
+
+test("packed markets are unpacked one at a time, once each, and again only when the packed text changes", function()
+  local A, env = boot({ ["PvP Horde"] = "a", ["PvE Alliance"] = "b" })
+  local calls = 0
+  env.C_EncodingUtil = { DeserializeCBOR = function(raw)
+    calls = calls + 1
+    return { ["12359"] = entry(raw == "a" and 9000 or raw == "b" and 8000 or 100, 1005, 1) }
+  end }
+  local iv = Boot.open(A, env).itemView
+  A.Controller.Select(12359)
+  env.C_Timer.flush()
+  iv.tabs:Select("markets")
+  H.eq(calls, 1, "one market this frame")
+  env.C_Timer.flush()
+  H.eq(calls, 2)
+  H.eq(#iv.markets.table.list.data, 2)
+  A.Adapter.OtherMarkets("12359")
+  H.eq(calls, 2, "kept for the session")
+  env.AUCTIONATOR_PRICE_DATABASE["PvP Horde"] = "c"
+  H.eq(A.Adapter.OtherMarkets("12359")[1].price, 100)
+  H.eq(calls, 3)
+end)
+
+test("LibCBOR unpacks where the game has no reader, and a market that fails is logged once", function()
+  local A, env = boot({ ["PvP Horde"] = "a" })
+  env.C_EncodingUtil = nil
+  env.LibStub = function() return { Deserialize = function() return { ["12359"] = entry(9000, 1005, 1) } end } end
+  H.eq(A.Adapter.OtherMarkets("12359")[1].price, 9000)
+
+  local B, benv = boot({ ["PvP Horde"] = "broken" })
+  benv.C_EncodingUtil = { DeserializeCBOR = function() error("bad bytes") end }
+  local logged = {}
+  B.LogError = function(where) logged[#logged + 1] = where end
+  B.Adapter.OtherMarkets("12359")
+  B.Adapter.OtherMarkets("12359")
+  H.eq(logged, { "Adapter.OtherMarkets" })
+  H.eq(B.Adapter.OtherMarketCount(), 1)
+end)

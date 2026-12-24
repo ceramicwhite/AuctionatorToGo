@@ -414,16 +414,22 @@ end
 local unpacked = {}          -- [market] = { raw = the string it came from, data = table|false }: kept for the session, never saved
 
 -- Auctionator keeps every market in one saved table, the ones not being played packed as CBOR strings. They are unpacked into a
--- table of our own: Auctionator's is never written to.
-local function marketData(market, raw)
+-- table of our own: Auctionator's is never written to. Unpacking a big market takes the game a noticeable moment, so only one is
+-- unpacked per call (`budget.left`); the second thing returned says this one has to wait for the next.
+local function marketData(market, raw, budget)
   if type(raw) ~= "string" then return type(raw) == "table" and raw or nil end
   local hit = unpacked[market]
   if not hit or hit.raw ~= raw then
+    if budget.left <= 0 then return nil, true end
+    budget.left = budget.left - 1
     local env, ok, data = E(), false, nil
     if env.C_EncodingUtil then
       ok, data = pcall(env.C_EncodingUtil.DeserializeCBOR, raw)
     elseif env.LibStub then
       ok, data = pcall(function() return env.LibStub("LibCBOR-1.0"):Deserialize(raw) end)
+    end
+    if not (ok and type(data) == "table") and A.LogError then
+      A.LogError("Adapter.OtherMarkets", market .. ": " .. tostring(data or "no CBOR reader"))
     end
     hit = { raw = raw, data = ok and type(data) == "table" and data or false }
     unpacked[market] = hit
@@ -446,20 +452,25 @@ function Adapter.OtherMarketCount()
 end
 
 -- What the key cost on every market but the one being played, cheapest first: { { market, price, qty, age (days), day } }, from
--- Auctionator's database and this addon's own scans (the later day where both have a market).
+-- Auctionator's database and this addon's own scans (the later day where both have a market; on the same day Auctionator's, since
+-- its table is only loaded while it is installed, and the own scanner does not run then). `day` is -1 and `age` nil where only a
+-- last price is kept. The second thing returned is true while packed markets are still waiting: ask again next frame.
 function Adapter.OtherMarkets(key)
   local here, today, found = Adapter.SettledRealm(), Adapter.Today(), {}
+  local budget, pending = { left = 1 }, false
   if not here then return {} end
   local function add(market, series)
     local s = series and A.Stats.Summarize(series, today)
-    if not s or not s.lastDay then return end
-    if not found[market] or s.lastDay > found[market].day then
-      found[market] = { market = market, price = s.last, qty = s.qty, age = s.ageDays, day = s.lastDay }
+    if not s then return end
+    local day = s.lastDay or -1
+    if not found[market] or day > found[market].day then
+      found[market] = { market = market, price = s.last, qty = s.qty, age = s.ageDays, day = day }
     end
   end
   for market, raw in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do
     if market ~= here and market ~= "__dbversion" then
-      local data = marketData(market, raw)
+      local data, later = marketData(market, raw, budget)
+      pending = pending or later or false
       if data then add(market, auctionatorSeries(key, data)) end
     end
   end
@@ -471,7 +482,7 @@ function Adapter.OtherMarkets(key)
   local out = {}
   for _, row in pairs(found) do out[#out + 1] = row end
   table.sort(out, function(a, b) if a.price ~= b.price then return a.price < b.price end return a.market < b.market end)
-  return out
+  return out, pending
 end
 
 -- ---------------------------------------------------------------------------
