@@ -181,6 +181,7 @@ function Debug.Lines()
   for _, line in ipairs(A.UI.SiteNotice.DebugLines()) do add(line) end
   add(A.Community.DebugLine())
   add(A.CommunityMerge.DebugLine())
+  add("Other Auction Houses kept by Auctionator or scanned here: " .. A.Adapter.OtherMarketCount())
   local scanFrame = A.AutoScan.Status()
   local scanName = scanFrame.mode == "full" and "full scan" or "browse scan"
   if scanFrame.state == "ok" and scanFrame.mode == "own" then
