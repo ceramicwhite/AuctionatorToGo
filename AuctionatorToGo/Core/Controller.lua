@@ -39,6 +39,8 @@ local orderCache = {}     -- [sortKey .. direction] = all ids in that order
 -- The prices loaded but there are none for this realm: the Auction House has not been scanned here yet.
 function Controller.NoPrices() return Controller.ready and #Controller.ids == 0 end
 function Controller.NoPricesMessage()
+  local viewed = A.Adapter.Viewing()
+  if viewed then return "No saved prices for " .. viewed .. " could be read." end
   if A.Adapter.Installed() then
     return "Auctionator has not scanned the Auction House on this realm yet, so there are no prices to show. "
       .. "Visit an auctioneer to run its first scan."
@@ -109,15 +111,24 @@ function Controller.OwnPriceOf(id)
     if not s.community then return s.last end
   end
   local item = index and index.items[id]
-  local own = item and A.Adapter.GetSeries(item.main or item.base or item.keys[1])
+  local key = item and (item.main or item.base or item.keys[1])
+  -- the index is the viewed market's while one is viewed: the player's own price is asked under the plain key
+  if A.Adapter.Viewing() then key = tostring(id) end
+  local own = key and A.Adapter.GetSeries(key)
   local newest = own and own.days[#own.days]
   return own and (own.last or (newest and newest.low)) or nil
 end
 
 -- An item only the community price file has is named for the list but not kept in the saved item facts (Data/Items.lua).
+local viewedOnly = {}          -- ids met while viewing another market: their names may still arrive after switching back
 A.Items.Volatile = function(id)
   local item = index and index.items[id]
-  return item ~= nil and not item.own
+  if A.Adapter.Viewing() then
+    viewedOnly[id] = true
+    return true
+  end
+  if item then return not item.own end
+  return viewedOnly[id] == true
 end
 
 -- { live, ext, merged }: Auctionator's current window, Auctionator To Go's longer history, and both combined.
@@ -268,6 +279,7 @@ end
 function Controller.Reload()
   generation = generation + 1
   local gen = generation
+  if A.Deals then A.Deals.Cancel() end
   Controller.summaries, Controller.newestDay, Controller.oldestDay, Controller.pricedCount = {}, nil, nil, 0
   Controller.communityCount = 0
   Controller.InvalidateOrder()
