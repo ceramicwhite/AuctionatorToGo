@@ -625,6 +625,7 @@ add({
     return lines
   end,
   build = function()
+    if A.Adapter.Viewing() then return {} end      -- what is new is judged against the market being played
     local Controller = Ct()
     local window = Overview.GetFilter("newfinds", "window") or 0
     local result = A.Discovery.NewFinds(Controller.summaries, Controller.newestDay, {
@@ -734,7 +735,7 @@ add({
         id = e.itemID, e = e, kind = e.kind, qty = e.qty, total = e.total, unit = e.unit, time = e.time, name = e.itemName,
       }
       -- how the price compares with the lowest price in the latest scan
-      local latest = e.itemID and Controller.PriceOf(e.itemID)
+      local latest = e.itemID and not A.Adapter.Viewing() and Controller.PriceOf(e.itemID)
       if row.unit and latest and latest > 0 then
         row.now = latest
         row.vsNow = row.unit / latest - 1

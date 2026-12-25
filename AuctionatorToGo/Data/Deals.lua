@@ -124,6 +124,9 @@ end
 
 local generation = 0
 
+-- A look under way says nothing: what it was looking at has changed (Controller.Reload).
+function Deals.Cancel() generation = generation + 1 end
+
 -- All the deals, a slice of a frame at a time, handed to done(rows). A newer Find gives way to the older one: the older says nothing.
 function Deals.Find(ctx, done)
   ctx = ctx or context()

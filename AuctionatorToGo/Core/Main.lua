@@ -56,7 +56,6 @@ end
 -- After every (re)load of Auctionator's data: bring in its posting history,
 -- trim old ledger entries, and snapshot long-term history for tracked items.
 function Main.OnDataReloaded()
-  if A.Adapter.Viewing() then return end  -- what is remembered and kept is the market's being played
   A.Market.Sync()                         -- the stores below are those of the market this character is on
   do                                      -- the player's own sales, characters and watch list from the community price file, if it has them
     local ok, err = pcall(A.CommunityMerge.Run)
@@ -68,7 +67,9 @@ function Main.OnDataReloaded()
   local added = A.Ledger.ImportPosting(A.Adapter, Main.sessionStart)
   local keep = A.Get("ledgerKeepDays")
   local pruned = (keep and keep > 0) and A.Ledger.Prune(keep, now()) or 0
-  A.Discovery.Observe(A.Controller.summaries, A.Controller.oldestDay)
+  if not A.Adapter.Viewing() then         -- the summaries are the viewed market's: nothing to remember
+    A.Discovery.Observe(A.Controller.summaries, A.Controller.oldestDay)
+  end
   A.Overview.Invalidate("newfinds")       -- anything built before this saw an empty memory
   local tracked = A.History.TrackedIDs({ A.Ledger.ItemSet(), A.Inventory.Totals() })
   A.History.Snapshot(A.Adapter, tracked, A.Adapter.Today(), A.Get("historyKeepDays") or 365)

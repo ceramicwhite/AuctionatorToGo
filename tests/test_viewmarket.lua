@@ -94,3 +94,46 @@ test("the window's Switch AH button switches, and closing the window or opening 
   env.C_Timer.flush()
   H.eq(A.Adapter.Viewing(), nil)
 end)
+
+test("a deal look still running when the view changes announces nothing", function()
+  local A, env = boot()
+  local ids = {}
+  for i = 1, 5 do ids[i] = i end
+  A.RunBudgeted = function(i, _, _, _, fn) fn(i); return i + 1 end      -- one item a frame
+  local finished = false
+  A.Deals.Find({ ids = ids, summary = function() end, depth = function() end, vendor = function() end }, function() finished = true end)
+  A.Controller.View("PvE Alliance")
+  env.C_Timer.flush()
+  H.falsy(finished)
+end)
+
+test("the Auctioneer's newer open event goes back too", function()
+  local A, env = boot()
+  env.Enum = { PlayerInteractionType = { Auctioneer = 21 } }
+  Boot.open(A, env)
+  view(A, env, "PvE Alliance")
+  A.FireEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", 21)
+  H.eq(A.Adapter.Viewing(), nil)
+end)
+
+test("an item the viewed market lacks keeps its own price, and viewed-only items are not saved", function()
+  local A, env = boot({ ["PvE Alliance"] = { ["999999"] = entry(5, 1005, 1) } })
+  local home = A.Controller.PriceOf(12359)
+  view(A, env, "PvE Alliance")
+  H.eq(A.Controller.OwnPriceOf(12359), home)
+  H.truthy(A.Items.Volatile(999999))
+  view(A, env, nil)
+  H.truthy(A.Items.Volatile(999999), "a name that arrives after switching back is not kept either")
+  H.falsy(A.Items.Volatile(12359))
+end)
+
+test("New finds and Activity's price now are left blank, and a market that cannot be read says so", function()
+  local A, env = boot({ ["PvE Alliance"] = { ["999999"] = entry(5, 1005, 1) }, ["PvP Horde"] = "broken" })
+  A.Ledger.Recent = function() return { { itemID = 999999, kind = "sold", qty = 1, unit = 10, time = 0 } } end
+  view(A, env, "PvE Alliance")
+  H.eq(#A.Overview.Rows("newfinds"), 0)
+  H.eq(A.Overview.Rows("activity")[1].vsNow, nil)
+  env.C_EncodingUtil = { DeserializeCBOR = function() error("bad") end }
+  view(A, env, "PvP Horde")
+  H.truthy(A.Controller.NoPricesMessage():find("PvP Horde", 1, true))
+end)

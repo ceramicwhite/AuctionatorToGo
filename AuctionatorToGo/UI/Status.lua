@@ -63,7 +63,9 @@ end
 local function showTooltip(owner)
   GameTooltip:SetOwner(owner, "ANCHOR_BOTTOM")
   GameTooltip:AddLine(A.Adapter.Installed() and "Auctionator price data" or "Price data", 1, 0.82, 0)
-  local scan = A.Controller.LastScan()
+  local viewed = A.Adapter.Viewing()
+  if viewed then GameTooltip:AddLine("Viewing " .. viewed .. ". Your scan times are not shown.", 1, 1, 1, true) end
+  local scan = viewed and {} or A.Controller.LastScan()
   if scan.full then GameTooltip:AddDoubleLine("Last full scan", Fmt.DateTime(scan.full), 0.8, 0.8, 0.8, 1, 1, 1) end
   if scan.browse then GameTooltip:AddDoubleLine("Last browse scan", Fmt.DateTime(scan.browse), 0.8, 0.8, 0.8, 1, 1, 1) end
   if scan.zygor then GameTooltip:AddDoubleLine("Last Zygor Guides scan", Fmt.DateTime(scan.zygor), 0.8, 0.8, 0.8, 1, 1, 1) end
@@ -106,9 +108,16 @@ A.UI.Window.AddBuilder(function(win)
     win.marketList:Close()
     A.Controller.View(nil)
   end)
-  A.RegisterEvent("AUCTION_HOUSE_SHOW", function()     -- prices at the Auction House are its own
+  local function home()                                 -- prices at the Auction House are its own
     win.marketList:Close()
     A.Controller.View(nil)
+  end
+  A.RegisterEvent("AUCTION_HOUSE_SHOW", home)
+  -- the newer way the game announces it
+  A.RegisterEvent("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", function(_, paneType)
+    local enum = A.env.Enum
+    local kinds = enum and enum.PlayerInteractionType
+    if kinds and paneType ~= nil and paneType == kinds.Auctioneer then home() end
   end)
 
   local function update()
