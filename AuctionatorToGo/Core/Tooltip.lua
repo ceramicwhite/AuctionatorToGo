@@ -79,7 +79,8 @@ function Tooltip.LinesFor(id, count)
   if s and A.Get("tooltipPrice") ~= false then
     local when = ""
     if s.ageDays then when = s.ageDays <= 0 and "  (today)" or ("  (" .. s.ageDays .. "d ago)") end
-    lines[#lines + 1] = { left = "Auctionator To Go · lowest price", right = Fmt.Money(s.last) .. when }
+    local viewed = A.Adapter.Viewing()
+    lines[#lines + 1] = { left = "Auctionator To Go · lowest price" .. (viewed and (" (" .. viewed .. ")") or ""), right = Fmt.Money(s.last) .. when }
   end
 
   if A.Get("tooltipCashOut") ~= false then cashOut(lines, id, s and s.last, count) end

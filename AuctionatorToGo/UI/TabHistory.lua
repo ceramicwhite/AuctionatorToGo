@@ -196,9 +196,10 @@ function TabHistory.Update(view, id, wantKey)
     view.zoomFor = zoomFor
     view.graph:ResetZoom()
   end
-  view.graph.onClick = (not view.versioned) and view.onAlertClick or nil     -- (a price clicked on a version's chart is not the item's)
+  local viewed = A.Adapter.Viewing()     -- (markers and alerts are the market's being played)
+  view.graph.onClick = (not view.versioned and not viewed) and view.onAlertClick or nil     -- (a price clicked on a version's chart is not the item's)
   view.graph:SetSeries(series, {
-    range = view.range, today = today, markers = markersFor(id), dayToTime = A.Adapter.DayToTime, alerts = alertsFor(id, view.versioned),
+    range = view.range, today = today, markers = not viewed and markersFor(id) or nil, dayToTime = A.Adapter.DayToTime, alerts = not viewed and alertsFor(id, view.versioned) or nil,
     style = Graph.ValidStyle(A.Get("chartStyle")),       -- (the setting is shared, like the range)
   })
 

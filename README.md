@@ -45,6 +45,7 @@ Every item in every list has a **star** left of its icon. Click it and the item 
 - Lowest price now, average, 7-day change, price range, how many are listed and how many at the lowest price, vendor price, and an estimate of how many sell per day (counted between your scans).
 - **Activity:** everything you posted, sold, bought, and had expire or be cancelled for that item, with totals and your net.
 - **Owned:** every character and location (bags, bank, mail, equipped, active auctions, guild bank and warband bank), how old each snapshot is, and what the stack is worth at the lowest price.
+- **Switch AH:** browse another ruleset's or faction's saved prices from any character on the same account.
 - **Other AHs:** the item's lowest price on each of your other Auction Houses the last time you scanned there, so you can see where it is cheapest.
 - **Watch** an item to follow it, and **Link** to put it in chat.
 - **Alert** sets a price alert: be told, in chat, in a message on the screen and with a sound (each can be turned off), when a scan finds the item at or below a price you choose, at or above one, or either. An alert goes off once and is quiet until the price has crossed back. The graph draws your alerts as lines, and the Overview lists them.

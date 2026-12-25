@@ -362,7 +362,10 @@ function Sold.Rate(key, at)
   return sold / (watched / DAY), info
 end
 
-function Sold.ForItem(id, at) return Sold.Rate(itemKey(id), at) end
+function Sold.ForItem(id, at)
+  if A.Adapter.Viewing() then return nil end      -- the counts are the market's being played
+  return Sold.Rate(itemKey(id), at)
+end
 
 function Sold.Pending() return jobs[1] ~= nil end
 

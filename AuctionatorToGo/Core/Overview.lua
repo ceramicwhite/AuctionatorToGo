@@ -309,7 +309,7 @@ add({
       local s = Ct().summaries[id]
       local w = A.History.WatchInfo(id) or {}
       local row = { id = id, s = s, price = s and s.last, added = w.price, day = w.day, change = s and s.change7d }
-      if s and s.last and w.price and w.price > 0 then row.since = s.last / w.price - 1 end
+      if s and s.last and w.price and w.price > 0 and not A.Adapter.Viewing() then row.since = s.last / w.price - 1 end
       rows[#rows + 1] = row
     end
     return rows

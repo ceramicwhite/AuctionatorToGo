@@ -164,6 +164,7 @@ local function byProfit(a, b)
 end
 
 function Deals.OnReloaded(ctx)
+  if A.Adapter.Viewing() then return end       -- another Auction House's deals are nothing to announce
   local stamp = A.Adapter.LastScan().time
   Deals.Find(ctx, function(rows)
     local now, fresh = {}, {}

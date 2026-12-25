@@ -165,6 +165,7 @@ function Debug.Lines()
     or "no surname given by the game (named by its realm)"))
   add("Items priced: " .. A.Controller.pricedCount)
   add("History window: " .. A.Adapter.HistoryDays() .. " days")
+  if A.Adapter.Viewing() then add("Viewing another Auction House: " .. A.Adapter.Viewing()) end
   local scan = A.Adapter.LastScan(A.Controller.newestDay)
   add("Last scan: " .. (scan.time and (A.Format.DateTime(scan.time) .. " (" .. tostring(scan.kind) .. ")") or "none"))
   add("Auto-scan: " .. (A.Get("autoScan") == false and "off" or "on")

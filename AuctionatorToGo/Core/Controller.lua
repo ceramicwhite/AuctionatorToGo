@@ -76,7 +76,7 @@ function Controller.Depth(id)
   if not s then return nil, nil, false end
   local item = index and index.items[id]
   local key = item and (item.main or item.base or item.keys[1])
-  if key then
+  if key and not A.Adapter.Viewing() then       -- (Depth holds the counts of the market being played)
     local price, atLow, total = A.Depth.Get(key)
     if price and price == s.last then return total, atLow, true end
   end
@@ -104,8 +104,10 @@ end
 -- saved about the item, like the price on the watch list.
 function Controller.OwnPriceOf(id)
   local s = Controller.summaries[id]
-  if not s then return nil end
-  if not s.community then return s.last end
+  if not A.Adapter.Viewing() then
+    if not s then return nil end
+    if not s.community then return s.last end
+  end
   local item = index and index.items[id]
   local own = item and A.Adapter.GetSeries(item.main or item.base or item.keys[1])
   local newest = own and own.days[#own.days]
@@ -121,7 +123,7 @@ end
 -- { live, ext, merged }: Auctionator's current window, Auctionator To Go's longer history, and both combined.
 function Controller.Series(id)
   local live = displaySeries(id)
-  local ext = A.History.Series(id)
+  local ext = not A.Adapter.Viewing() and A.History.Series(id) or nil
   if not live and not ext then return nil end
   return { live = live, ext = ext, merged = A.Stats.Merge(ext, live) }
 end
@@ -334,6 +336,13 @@ function Controller.Reload()
   else
     step()
   end
+end
+
+-- Show another Auction House's saved prices (nil: the one being played again).
+function Controller.View(market)
+  local before = A.Adapter.Viewing()
+  A.Adapter.View(market)
+  if A.Adapter.Viewing() ~= before then Controller.Reload() end
 end
 
 -- Reload when Auctionator has scanned since we last looked (or we never loaded).

@@ -56,6 +56,7 @@ end
 -- After every (re)load of Auctionator's data: bring in its posting history,
 -- trim old ledger entries, and snapshot long-term history for tracked items.
 function Main.OnDataReloaded()
+  if A.Adapter.Viewing() then return end  -- what is remembered and kept is the market's being played
   A.Market.Sync()                         -- the stores below are those of the market this character is on
   do                                      -- the player's own sales, characters and watch list from the community price file, if it has them
     local ok, err = pcall(A.CommunityMerge.Run)

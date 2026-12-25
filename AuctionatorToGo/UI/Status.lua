@@ -3,6 +3,7 @@ local ADDON, A = ...
 -- The strip under the title bar: how fresh Auctionator's data is, how much of it
 -- there is, which realm it is for, and how far the item-name cache has got.
 local Theme = A.UI.Theme
+local W = A.UI.Widgets
 local Fmt = A.Format
 local Status = {}
 A.UI.Status = Status
@@ -27,7 +28,10 @@ function Status.Text()
   end
   local parts = {}
   local scan = C.LastScan()
-  if scan.time then
+  local viewed = A.Adapter.Viewing()
+  if viewed then
+    parts[#parts + 1] = Theme.Colorize("Viewing " .. viewed .. "'s saved prices", Theme.hex.amber)
+  elseif scan.time then
     local age = nowSeconds() - scan.time
     local label = Theme.Colorize(Fmt.Ago(age), AGE_COLOR[Fmt.Freshness(age)]) .. " ago"
     if scan.kind and scan.kind ~= "data" then label = label .. " (" .. (KIND_LABEL[scan.kind] or scan.kind) .. ")" end
@@ -37,7 +41,7 @@ function Status.Text()
     parts[#parts + 1] = Theme.Colorize("No scan recorded yet", Theme.hex.amber)
   end
   parts[#parts + 1] = Fmt.Count(C.pricedCount) .. " items priced"
-  local realm = C.Realm()
+  local realm = not viewed and C.Realm()
   if realm then parts[#parts + 1] = realm end
   parts[#parts + 1] = "History " .. A.Adapter.HistoryDays() .. " days"
   return table.concat(parts, DOT)
@@ -85,7 +89,33 @@ A.UI.Window.AddBuilder(function(win)
   hover:SetScript("OnEnter", showTooltip)
   hover:SetScript("OnLeave", function() GameTooltip:Hide() end)
 
+  -- Switch AH: the lists and prices show another Auction House's saved prices. There only once one is on file.
+  win.marketButton = W.Button(bar, "Switch AH", function()
+    if win.marketList:IsOpen() then return win.marketList:Close() end
+    local ah = A.env.AuctionHouseFrame
+    if ah and ah:IsShown() then return A.Print("Close the Auction House to view another one's prices.") end
+    local home = A.Adapter.SettledRealm()
+    local names = A.Adapter.Markets()
+    table.insert(names, 1, home)
+    win.marketList:Open(names, function(name) A.Controller.View(name ~= home and name or nil) end)
+  end, { width = 96, height = 18 })
+  win.marketButton:SetPoint("RIGHT", bar, "RIGHT", -8, 0)
+  win.marketButton:SetFrameLevel(hover:GetFrameLevel() + 1)
+  win.marketList = W.PopupList(win.marketButton, { width = 180 })
+  A.Bus.On("WINDOW_HIDDEN", function()
+    win.marketList:Close()
+    A.Controller.View(nil)
+  end)
+  A.RegisterEvent("AUCTION_HOUSE_SHOW", function()     -- prices at the Auction House are its own
+    win.marketList:Close()
+    A.Controller.View(nil)
+  end)
+
   local function update()
+    local others = #A.Adapter.Markets() > 0
+    win.marketButton:SetShown(others)
+    win.statusRight:ClearAllPoints()
+    win.statusRight:SetPoint("RIGHT", bar, "RIGHT", others and -112 or -12, 0)
     win.statusText:SetText(Status.Text())
     win.statusRight:SetText(Status.RightText())
   end
