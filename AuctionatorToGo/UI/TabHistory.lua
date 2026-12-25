@@ -163,7 +163,7 @@ end
 function TabHistory.RefreshAlerts(view)
   local graph, id = view.graph, view.itemID
   if not (graph and graph.opts and id) then return end
-  graph.opts.alerts = alertsFor(id, view.versioned)
+  graph.opts.alerts = not A.Adapter.Viewing() and alertsFor(id, view.versioned) or nil
   graph:Redraw()
 end
 
@@ -173,6 +173,11 @@ function TabHistory.Update(view, id, wantKey)
     view.itemID, view.variantKey = id, nil
   end
   if wantKey then view.variantKey = wantKey end
+  if view.variantKey then            -- a version chosen on one Auction House may not exist on the one now viewed
+    local have = false
+    for _, key in ipairs(A.Controller.Variants(id)) do have = have or key == view.variantKey end
+    if not have then view.variantKey = nil end
+  end
   view.range = validRange(A.Get("historyRange"))       -- (the setting is shared: a range chosen in another view of the item shows here too)
   for range, b in pairs(view.rangeButtons) do b:SetActive(range == view.range) end
 

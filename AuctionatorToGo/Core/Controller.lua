@@ -27,6 +27,7 @@ Controller.pricedCount = 0      -- items the player's own prices cover
 Controller.communityCount = 0   -- items only the community price file covers (Data/Community.lua): shown, never kept
 
 local index
+local homeIndex           -- the player's own market's, kept while another one is viewed
 local tree
 local generation = 0
 local scanStamp
@@ -110,10 +111,11 @@ function Controller.OwnPriceOf(id)
     if not s then return nil end
     if not s.community then return s.last end
   end
-  local item = index and index.items[id]
+  -- while another market is viewed the index is that one's: the player's own key comes from their own index
+  local from = index
+  if A.Adapter.Viewing() then from = homeIndex end
+  local item = from and from.items[id]
   local key = item and (item.main or item.base or item.keys[1])
-  -- the index is the viewed market's while one is viewed: the player's own price is asked under the plain key
-  if A.Adapter.Viewing() then key = tostring(id) end
   local own = key and A.Adapter.GetSeries(key)
   local newest = own and own.days[#own.days]
   return own and (own.last or (newest and newest.low)) or nil
@@ -293,6 +295,7 @@ function Controller.Reload()
   end
 
   index = A.Adapter.BuildIndex()
+  if not A.Adapter.Viewing() then homeIndex = index end
   Controller.ids = sortedIDs(index.items)
   Controller.ready = true
   scanStamp = A.Adapter.LastScan().time
