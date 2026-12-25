@@ -77,7 +77,7 @@ function Editor.Save()
   end
   Editor.Close()
   local text = "Price alert set for " .. A.UI.Results.ItemLink(id) .. ": " .. A.Alerts.Describe(below, above) .. "."
-  local now = A.Controller.PriceOf(id)
+  local now = A.Controller.OwnPriceOf(id)
   if now and ((below and now <= below) or (above and now >= above)) then
     text = text .. " It is " .. money(now) .. " now, so a scan will tell you."
   end
@@ -189,7 +189,7 @@ function Editor.Open(id, opts)
   local info = A.Items.Ensure(id) or {}
   local name = info.name and Fmt.ColorName(info.name, info.quality) or Theme.Colorize("Item " .. id, Theme.hex.dim)
   Editor.title:SetText("Price alert: " .. name)
-  local now = A.Controller.PriceOf(id)
+  local now = A.Controller.OwnPriceOf(id)
   Editor.now:SetText("Lowest now: " .. Fmt.Money(now))
 
   local below, above = A.Alerts.Get(id)

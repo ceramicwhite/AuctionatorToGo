@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.12.0
+
+- **Switch AH.** A new button at the top right of the window shows another of your Auction Houses (ruleset and faction): the item list, prices and price charts become that one's, from any character on the same WoW account. It appears once a second Auction House has been scanned.
+- It only reads those prices. Your own history and saved file are not changed, and deal messages, the sold-per-day estimate, your sales markers and price-alert lines are left out while you view another one.
+- Closing the window or opening the Auction House switches back.
+
 ## 2.11.0
 
 - **A new Other AHs tab shows what an item costs on your other Auction Houses.** Pick an item and open the tab: each of your other rulesets and factions you have scanned is listed, cheapest first, with the lowest price, how many were listed and how long ago it was seen. It reads what Auctionator already saves for them and changes nothing. For gear it is the lowest over all versions.

@@ -205,6 +205,10 @@ end
 -- The keys to SHOW: the player's own and, after them, the ones only the community price file has (Data/Community.lua), once each.
 -- Also how many of them are the player's own (the first ones). Only what is displayed asks this, never what is saved.
 function Adapter.DisplayKeys()
+  if Adapter.Viewing() then
+    local out = Adapter.ViewKeys()
+    return out, #out
+  end
   local out = Adapter.Keys()
   local ownCount = #out
   local community = A.Community
@@ -397,6 +401,10 @@ end
 -- Returns it, the player's own series alone (nil when the player has none) and whether the last price shown is the community's.
 -- Nothing that is saved or sent may call this: tests/test_community_display.lua fences who does.
 function Adapter.DisplaySeries(key)
+  if Adapter.Viewing() then
+    local series = Adapter.ViewSeries(key)
+    return series, series, false
+  end
   local own, when = ownSeries(key)
   local community = A.Community
   local extra = community and community.Series(key)
@@ -437,18 +445,84 @@ local function marketData(market, raw, budget)
   return hit.data or nil
 end
 
--- How many markets but the one being played are on file (for /atg debug; nothing is unpacked).
-function Adapter.OtherMarketCount()
-  local here, seen, n = Adapter.SettledRealm(), {}, 0
-  local function count(market)
-    if market and market ~= here and market ~= "__dbversion" and not seen[market] then seen[market], n = true, n + 1 end
+-- The markets on file but the one being played, by name (nothing is unpacked).
+function Adapter.Markets()
+  local here, seen, out = Adapter.SettledRealm(), {}, {}
+  if not here then return out end
+  local function add(market)
+    if market and market ~= here and market ~= "__dbversion" and not seen[market] then
+      seen[market] = true
+      out[#out + 1] = market
+    end
   end
-  for market in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do count(market) end
+  for market in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do add(market) end
   local scan = A.db and A.db.scan
   for bucket in pairs(type(scan) == "table" and type(scan.realms) == "table" and scan.realms or {}) do
-    count(type(bucket) == "string" and bucket:match("^.- %- (.+)$") or nil)
+    add(type(bucket) == "string" and bucket:match("^.- %- (.+)$") or nil)
   end
-  return n
+  table.sort(out)
+  return out
+end
+
+-- How many of them there are (for /atg debug).
+function Adapter.OtherMarketCount() return #Adapter.Markets() end
+
+-- ---------------------------------------------------------------------------
+-- Viewing another Auction House
+-- ---------------------------------------------------------------------------
+-- DisplayKeys and DisplaySeries answer for this market while it is set. Only what is shown: Keys and GetSeries stay the player's
+-- own market's. Kept for the session only.
+local viewing
+
+function Adapter.View(market)
+  if market == Adapter.SettledRealm() then market = nil end
+  viewing = market
+end
+
+function Adapter.Viewing() return viewing end
+
+local function viewData()
+  local data = marketData(viewing, (E().AUCTIONATOR_PRICE_DATABASE or {})[viewing], { left = 1 })
+  return data
+end
+
+-- The own scan's saved items for the viewed market, one table per faction bucket that names it.
+local function viewScans()
+  local out, scan = {}, A.db and A.db.scan
+  for bucket, items in pairs(type(scan) == "table" and type(scan.realms) == "table" and scan.realms or {}) do
+    if type(bucket) == "string" and bucket:match("^.- %- (.+)$") == viewing and type(items) == "table" then out[#out + 1] = items end
+  end
+  return out
+end
+
+function Adapter.ViewKeys()
+  local out, seen = {}, {}
+  local function add(key)
+    if not seen[key] and Adapter.ParseKey(key) then
+      seen[key] = true
+      out[#out + 1] = key
+    end
+  end
+  for key, value in pairs(viewData() or {}) do
+    if type(value) == "table" then add(key) end
+  end
+  for _, items in ipairs(viewScans()) do
+    for key in pairs(items) do add(key) end
+  end
+  return out
+end
+
+function Adapter.ViewSeries(key)
+  local data = viewData()
+  local series = data and auctionatorSeries(key, data)
+  for _, items in ipairs(viewScans()) do
+    local extra = items[key] and A.Export.Unpack(items[key])
+    if extra then
+      extra.key = key
+      series = series and (merge(priced(series), priced(extra))) or extra
+    end
+  end
+  return series
 end
 
 -- What the key cost on every market but the one being played, cheapest first: { { market, price, qty, age (days), day } }, from
@@ -456,9 +530,10 @@ end
 -- its table is only loaded while it is installed, and the own scanner does not run then). `day` is -1 and `age` nil where only a
 -- last price is kept. The second thing returned is true while packed markets are still waiting: ask again next frame.
 function Adapter.OtherMarkets(key)
-  local here, today, found = Adapter.SettledRealm(), Adapter.Today(), {}
+  local home, today, found = Adapter.SettledRealm(), Adapter.Today(), {}
+  local here = viewing or home
   local budget, pending = { left = 1 }, false
-  if not here then return {} end
+  if not home then return {} end
   local function add(market, series)
     local s = series and A.Stats.Summarize(series, today)
     if not s then return end
@@ -467,8 +542,9 @@ function Adapter.OtherMarkets(key)
       found[market] = { market = market, price = s.last, qty = s.qty, age = s.ageDays, day = day }
     end
   end
+  if viewing then add(home, (ownSeries(key))) end      -- the market being played is one of the others now
   for market, raw in pairs(E().AUCTIONATOR_PRICE_DATABASE or {}) do
-    if market ~= here and market ~= "__dbversion" then
+    if market ~= here and not (viewing and market == home) and market ~= "__dbversion" then
       local data, later = marketData(market, raw, budget)
       pending = pending or later or false
       if data then add(market, auctionatorSeries(key, data)) end
@@ -477,7 +553,7 @@ function Adapter.OtherMarkets(key)
   local scan = A.db and A.db.scan
   for bucket, items in pairs(type(scan) == "table" and type(scan.realms) == "table" and scan.realms or {}) do
     local market = type(bucket) == "string" and bucket:match("^.- %- (.+)$")
-    if market and market ~= here and type(items) == "table" and items[key] then add(market, A.Export.Unpack(items[key])) end
+    if market and market ~= here and not (viewing and market == home) and type(items) == "table" and items[key] then add(market, A.Export.Unpack(items[key])) end
   end
   local out = {}
   for _, row in pairs(found) do out[#out + 1] = row end
